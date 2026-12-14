@@ -1,9 +1,6 @@
-/node_modules
-/.next
-/out
-/dist
-next-env.d.ts
-*.tsbuildinfo
-.env*
-.vercel
-yarn-error.log
+# Keep root-level private/company-specific resume PDFs out of git
+# (Public resume is served from assets/resume/Kushal_Gupta_Resume.pdf)
+/*.pdf
+
+.DS_Store
+Thumbs.db

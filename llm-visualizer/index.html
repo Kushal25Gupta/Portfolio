@@ -1,0 +1,397 @@
+<!DOCTYPE html>
+<html lang="en" data-theme="dark">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>LLM Improvement Visualizer | Transformer Internals with Code</title>
+<style>
+*,*::before,*::after{box-sizing:border-box;margin:0;padding:0}
+:root{
+  --bg:#17130d;--bg2:#1e1811;--bg3:#282017;--bg4:#3a3023;
+  --fg:#ece1cd;--fg2:#b1a487;--fg3:#6f6450;
+  --accent:#c9a75d;--accent2:#a8842f;
+  --green:#8fb87c;--orange:#d3a35c;--purple:#b79ccb;--red:#cf8571;--pink:#cf90b1;--cyan:#84acc9;
+  --font-mono:'Fira Code','JetBrains Mono','Cascadia Code',Consolas,monospace;
+  --font-serif:'Iowan Old Style','Palatino Linotype','Palatino','Book Antiqua',Georgia,'Times New Roman',serif;
+}
+html,body{height:100%;font-family:var(--font-serif);background:var(--bg);color:var(--fg);overflow:hidden}
+body{display:flex;flex-direction:column;background:radial-gradient(120% 85% at 82% -5%,#2a1d10 0%,var(--bg) 54%);letter-spacing:.01em}
+.catalog-skip-link{position:fixed;z-index:9999;top:8px;left:8px;padding:10px 14px;border:2px solid var(--accent);border-radius:8px;background:var(--bg2);color:var(--fg);font:700 12px var(--font-mono);text-decoration:none;transform:translateY(-150%);transition:transform .16s ease}
+.catalog-skip-link:focus{transform:translateY(0);outline:2px solid var(--fg);outline-offset:2px}
+.wrap{max-width:1280px;margin:0 auto;flex:1;width:100%;height:auto;min-height:0;display:grid;grid-template-columns:minmax(0,1fr) 372px;gap:42px;padding:22px 42px 32px;overflow:hidden}
+.left{min-width:0;min-height:0;height:100%;display:grid;grid-template-rows:auto minmax(0,1fr);padding-right:14px;overflow:hidden}
+.timeline-scroll{min-height:0;overflow-y:auto;padding:0 16px 34px 0;scroll-behavior:smooth;scrollbar-width:thin;scrollbar-color:var(--bg4) transparent;overscroll-behavior:contain}
+.timeline-scroll::-webkit-scrollbar{width:5px}.timeline-scroll::-webkit-scrollbar-thumb{border-radius:99px;background:var(--bg4)}
+header{padding:8px 0 3px}
+header .eyebrow{display:flex;align-items:center;gap:8px;margin-bottom:12px;font:600 10.5px var(--font-mono);letter-spacing:1.2px;text-transform:uppercase;color:var(--accent)}
+header .eyebrow::before{content:'';width:22px;height:1px;background:var(--accent)}
+header h1{font-size:38px;font-weight:600;line-height:1.13;letter-spacing:.1px;text-wrap:balance}
+header h1 .hl{color:var(--accent);font-style:italic}
+header p{margin-top:15px;font-size:15px;color:var(--fg2);line-height:1.65;max-width:660px}
+header .meta{margin-top:17px;display:inline-flex;align-items:center;gap:8px;font-family:var(--font-mono);font-size:11.5px;color:var(--fg3)}
+header .meta::before{content:'↕';color:var(--accent)}
+.timeline{position:relative;margin-top:28px;padding:0 0 46px 92px;--timeline-line-top:8px;--timeline-progress:0px}
+.timeline::before{content:'';position:absolute;left:58px;top:var(--timeline-line-top);bottom:8px;width:1px;background:linear-gradient(var(--accent),var(--bg4) 14%,var(--bg4) 86%,var(--accent))}
+.timeline::after{content:'';position:absolute;left:58px;top:var(--timeline-line-top);width:2px;height:var(--timeline-progress);max-height:calc(100% - 16px);background:linear-gradient(var(--accent),var(--pink));box-shadow:0 0 10px rgba(201,167,93,.3);transition:height .28s ease}
+.timeline-entry{position:relative;min-height:112px;padding:0 0 20px;scroll-margin-top:22px;scroll-snap-align:start}
+.timeline-dot{position:absolute;left:-39px;top:21px;width:11px;height:11px;border:2px solid var(--bg);border-radius:50%;background:var(--fg3);box-shadow:0 0 0 1px var(--bg4);transition:.2s ease}
+.timeline-year{position:absolute;left:-92px;top:17px;width:42px;text-align:right;font:700 11px var(--font-mono);letter-spacing:.4px;color:var(--fg3);transition:.2s ease}
+.timeline-card{display:block;text-decoration:none;color:inherit;background:linear-gradient(135deg,rgba(40,32,23,.94),rgba(30,24,17,.96));border:1px solid rgba(111,100,80,.42);border-radius:14px;padding:16px 18px;position:relative;overflow:hidden;transition:transform .2s,border-color .2s,box-shadow .2s,opacity .2s;opacity:.88;isolation:isolate}
+.timeline-card::before{content:'';position:absolute;left:0;top:0;bottom:0;width:4px;background:var(--dot,var(--accent));opacity:.9}
+.timeline-card::after{content:'';position:absolute;inset:0;background:radial-gradient(70% 120% at 0% 50%,color-mix(in srgb,var(--dot,var(--accent)) 11%,transparent),transparent 68%);opacity:0;transition:opacity .2s;z-index:-1}
+.timeline-card .ct{display:flex;align-items:center;gap:8px;font-size:17px;font-weight:600}
+.timeline-card.has-video .ct,.timeline-card.has-video .paper{padding-right:112px}
+.timeline-card .ct .d{width:9px;height:9px;border-radius:50%;background:var(--dot,var(--accent));flex:none}
+.timeline-card .card-name{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.timeline-card .paper{margin-top:7px;color:var(--accent);font:11px/1.45 var(--font-mono);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.timeline-card .card-reveal{max-height:0;opacity:0;overflow:hidden;transform:translateY(-4px);transition:max-height .28s ease,opacity .18s ease,transform .28s ease}
+.timeline-card .cd{margin-top:9px;font-size:13px;color:var(--fg2);line-height:1.5;display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:2;overflow:hidden}
+.timeline-card .card-cue{display:none}
+.timeline-card .cg{margin-top:11px;font:10.5px var(--font-mono);color:var(--fg3);display:flex;align-items:center;gap:12px;justify-content:space-between;min-width:0}
+.timeline-card .cg>span:first-child{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.timeline-card .video-cue{position:absolute;z-index:2;top:13px;right:14px;display:inline-flex;align-items:center;padding:4px 7px;border:1px solid color-mix(in srgb,var(--red) 60%,var(--bg4));border-radius:999px;color:var(--red);background:color-mix(in srgb,var(--red) 8%,var(--bg2));box-shadow:none;font:700 8.5px/1.2 var(--font-mono);letter-spacing:.1px;white-space:nowrap}
+.timeline-card .go{flex:none;margin-left:auto;color:var(--dot,var(--accent));opacity:0;transition:opacity .16s;white-space:nowrap}
+.timeline-card:hover,.timeline-card:focus-visible{opacity:1;transform:translateY(-2px);border-color:color-mix(in srgb,var(--dot,var(--accent)) 82%,var(--bg4));box-shadow:0 14px 32px rgba(0,0,0,.38),0 0 0 1px rgba(255,255,255,.018) inset}
+.timeline-card:hover::after,.timeline-card:focus-visible::after{opacity:1}
+.timeline-card:hover .card-reveal,.timeline-card:focus-visible .card-reveal{max-height:96px;opacity:1;transform:translateY(0)}
+.timeline-card:hover .go,.timeline-card:focus-visible .go{opacity:1}
+.timeline-card:focus-visible{outline:2px solid var(--accent);outline-offset:3px}
+.timeline-entry:hover .timeline-dot,.timeline-entry:focus-within .timeline-dot,.timeline-entry.timeline-current .timeline-dot{background:var(--dot,var(--accent));transform:scale(1.35);box-shadow:0 0 0 4px rgba(201,167,93,.12)}
+.timeline-entry:hover .timeline-year,.timeline-entry:focus-within .timeline-year,.timeline-entry.timeline-current .timeline-year{color:var(--accent)}
+.tf .arch-node>rect{transition:stroke .18s,stroke-width .18s,fill .18s,filter .18s}
+.tf .arch-node.tech-highlight>rect{stroke:var(--tech-color,#cf90b1)!important;stroke-width:3!important;fill:color-mix(in srgb,var(--tech-color,#cf90b1) 16%,transparent)!important;filter:drop-shadow(0 0 8px color-mix(in srgb,var(--tech-color,#cf90b1) 76%,transparent))}
+.tf .arch-node.tech-highlight text:first-of-type{fill:#fff1f7}
+#tech-change-marker{transition:opacity .18s ease,transform .22s ease}
+.sr-only{position:absolute;width:1px;height:1px;padding:0;margin:-1px;overflow:hidden;clip:rect(0,0,0,0);white-space:nowrap;border:0}
+.right{position:relative;min-width:0;min-height:0;height:100%;overflow:hidden}
+.diagram-wrap{height:100%;min-height:0;display:flex;flex-direction:column;padding:20px 18px 17px;border:1px solid rgba(111,100,80,.38);border-radius:18px;background:linear-gradient(160deg,rgba(40,32,23,.72),rgba(23,19,13,.46));box-shadow:0 20px 54px rgba(0,0,0,.24);backdrop-filter:blur(10px)}
+.diagram-wrap::before{content:'LIVE ARCHITECTURE MAP';display:block;margin-bottom:12px;text-align:center;font:700 10px var(--font-mono);letter-spacing:1.3px;color:var(--fg2)}
+.diagram-wrap .cap{font-family:var(--font-mono);font-size:10.5px;color:var(--fg3);text-align:center;margin-top:9px;letter-spacing:.3px}
+svg.tf{display:block;width:100%;height:100%;min-height:0;flex:1;filter:drop-shadow(0 6px 20px rgba(0,0,0,.35))}
+.legend{display:flex;flex-wrap:wrap;gap:8px 12px;justify-content:center;margin-top:15px;padding-top:13px;border-top:1px solid rgba(111,100,80,.28)}
+.legend .li{display:flex;align-items:center;gap:4px;font-size:10.5px;color:var(--fg2)}
+.legend .ld{width:8px;height:8px;border-radius:2px}
+@media (max-width:900px){
+  html,body{height:auto;min-height:100%;overflow:auto}
+  body{display:block}
+  .wrap{height:auto;min-height:calc(100vh - 66px);overflow:visible;grid-template-columns:1fr;gap:28px;padding:28px 22px 48px}
+  .left{height:auto;display:block;overflow:visible;padding-right:0}
+  .timeline-scroll{overflow:visible;padding-right:0}
+  .right{order:1;height:auto;max-width:300px;margin:0 auto;overflow:visible}
+  .diagram-wrap{height:auto;padding:17px 13px 15px}
+  svg.tf{height:auto;min-height:auto;flex:none}
+  header h1{font-size:27px}
+}
+@media (max-width:520px){.timeline{padding-left:60px}.timeline::before{left:38px}.timeline-dot{left:-27px}.timeline-year{left:-60px;width:31px;font-size:10px}.timeline-card{padding:15px 15px}.timeline-entry{min-height:0;padding-bottom:18px}.timeline-card.has-video .ct,.timeline-card.has-video .paper{padding-right:58px}.timeline-card .card-name{overflow:visible;text-overflow:clip;white-space:normal;line-height:1.15}.timeline-card .cg{gap:8px}.timeline-card .video-cue{top:12px;right:12px;padding:3px 6px}.timeline-card .go{display:none}}
+@media (prefers-reduced-motion:reduce){.timeline-scroll{scroll-behavior:auto}.catalog-skip-link,.timeline::after,.timeline-dot,.timeline-year,.timeline-card,.timeline-card::after,.timeline-card .card-reveal,.timeline-card .go,.tf .arch-node>rect,#tech-change-marker{scroll-behavior:auto!important;animation:none!important;transition:none!important}}
+</style>
+<link rel="stylesheet" href="../assets/css/site-nav.css?v=kg3">
+<script src="../assets/js/navigation.js?v=51d5f4671613" defer></script>
+<meta name="theme-color" content="#17130d">
+<meta name="color-scheme" content="dark">
+<link rel="icon" href="../assets/images/favicon.svg?v=5f388125cd4e" type="image/svg+xml">
+<meta name="description" content="Explore interactive, code-linked lessons on attention, positional encoding, KV cache, quantization, MoE, and modern LLM inference techniques.">
+<meta name="robots" content="index,follow,max-image-preview:large,max-snippet:-1,max-video-preview:-1">
+<meta name="author" content="Kushal Gupta">
+<link rel="canonical" href="https://kushal25gupta.github.io/Portfolio/llm-visualizer/">
+<link rel="author" href="https://kushal25gupta.github.io/Portfolio/landing.html">
+<link rel="alternate" hreflang="en-IN" href="https://kushal25gupta.github.io/Portfolio/llm-visualizer/">
+<link rel="alternate" hreflang="x-default" href="https://kushal25gupta.github.io/Portfolio/llm-visualizer/">
+<meta property="og:type" content="website">
+<meta property="og:site_name" content="Kushal Gupta">
+<meta property="og:locale" content="en_IN">
+<meta property="og:url" content="https://kushal25gupta.github.io/Portfolio/llm-visualizer/">
+<meta property="og:title" content="LLM Improvement Visualizer | Transformer Internals with Code">
+<meta property="og:description" content="Explore interactive, code-linked lessons on attention, positional encoding, KV cache, quantization, MoE, and modern LLM inference techniques.">
+<meta property="og:image" content="https://kushal25gupta.github.io/Portfolio/assets/images/social/kushal-gupta-og.png">
+<meta property="og:image:type" content="image/png">
+<meta property="og:image:width" content="1200">
+<meta property="og:image:height" content="630">
+<meta property="og:image:alt" content="Kushal Gupta  -  engineer, competitor, mentor, and builder">
+<meta name="twitter:card" content="summary_large_image">
+<meta name="twitter:title" content="LLM Improvement Visualizer | Transformer Internals with Code">
+<meta name="twitter:description" content="Explore interactive, code-linked lessons on attention, positional encoding, KV cache, quantization, MoE, and modern LLM inference techniques.">
+<meta name="twitter:image" content="https://kushal25gupta.github.io/Portfolio/assets/images/social/kushal-gupta-og.png">
+<meta name="twitter:image:alt" content="Kushal Gupta  -  engineer, competitor, mentor, and builder">
+<meta name="twitter:creator" content="@KushalG89668449">
+<script type="application/ld+json" data-release="seo">{"@context":"https://schema.org","@graph":[{"@type":"CollectionPage","@id":"https://kushal25gupta.github.io/Portfolio/llm-visualizer/#page","url":"https://kushal25gupta.github.io/Portfolio/llm-visualizer/","name":"LLM Improvement Visualizer | Transformer Internals with Code","description":"Interactive, code-linked lessons for understanding transformer and LLM internals.","dateModified":"2026-12-13","author":{"@id":"https://kushal25gupta.github.io/Portfolio/landing.html#person"},"isPartOf":{"@id":"https://kushal25gupta.github.io/Portfolio/#website"},"mainEntity":{"@id":"https://kushal25gupta.github.io/Portfolio/llm-visualizer/#lessons"},"keywords":["LLM internals","transformer architecture","attention","inference optimization","PyTorch visualizations"],"about":[{"@type":"Thing","name":"Large language models"},{"@type":"Thing","name":"Transformer architecture"},{"@type":"Thing","name":"Machine learning education"}],"inLanguage":"en-IN"},{"@type":"ItemList","@id":"https://kushal25gupta.github.io/Portfolio/llm-visualizer/#lessons","name":"Interactive LLM internals lessons","numberOfItems":18,"itemListElement":[{"@type":"ListItem","position":1,"item":{"@type":"LearningResource","name":"MinGPT with Attention","url":"https://kushal25gupta.github.io/Portfolio/llm-visualizer/visualization/MinGPT.html","description":"A minimal decoder-only Transformer with plain causal attention, learned position lookup, residual blocks, and next-token prediction.","keywords":["foundation","complete flow"],"author":{"@id":"https://kushal25gupta.github.io/Portfolio/landing.html#person"},"learningResourceType":"Interactive visualization","isAccessibleForFree":true}},{"@type":"ListItem","position":2,"item":{"@type":"LearningResource","name":"Sinusoidal Positional Encoding","url":"https://kushal25gupta.github.io/Portfolio/llm-visualizer/visualization/Sinusoidal_PE.html","description":"Fixed sine and cosine frequencies give token vectors an explicit, non-learned sense of position.","keywords":["position","foundational"],"author":{"@id":"https://kushal25gupta.github.io/Portfolio/landing.html#person"},"learningResourceType":"Interactive visualization","isAccessibleForFree":true}},{"@type":"ListItem","position":3,"item":{"@type":"LearningResource","name":"Mixture of Experts","url":"https://kushal25gupta.github.io/Portfolio/llm-visualizer/visualization/MoE.html","description":"A learned router activates only a small subset of expert networks for each token.","keywords":["feed-forward","sparse compute"],"author":{"@id":"https://kushal25gupta.github.io/Portfolio/landing.html#person"},"learningResourceType":"Interactive visualization","isAccessibleForFree":true}},{"@type":"ListItem","position":4,"item":{"@type":"LearningResource","name":"KV Cache","url":"https://kushal25gupta.github.io/Portfolio/llm-visualizer/visualization/kv_cache.html","description":"Reuse previously computed keys and values during autoregressive decoding instead of recomputing the past.","keywords":["inference","reuse"],"author":{"@id":"https://kushal25gupta.github.io/Portfolio/landing.html#person"},"learningResourceType":"Interactive visualization","isAccessibleForFree":true}},{"@type":"ListItem","position":5,"item":{"@type":"LearningResource","name":"MQA and GQA Optimizations","url":"https://kushal25gupta.github.io/Portfolio/llm-visualizer/visualization/MQA_GQA.html","description":"Share key/value heads across many query heads to reduce cache bandwidth and memory.","keywords":["attention","shared KV"],"author":{"@id":"https://kushal25gupta.github.io/Portfolio/landing.html#person"},"learningResourceType":"Interactive visualization","isAccessibleForFree":true}},{"@type":"ListItem","position":6,"item":{"@type":"LearningResource","name":"Modern Transformer Block","url":"https://kushal25gupta.github.io/Portfolio/llm-visualizer/visualization/Modern_Block.html","description":"Compare the classic LayerNorm and GELU block with the RMSNorm and SwiGLU design used by many modern decoder models.","keywords":["block","normalization","gated MLP"],"author":{"@id":"https://kushal25gupta.github.io/Portfolio/landing.html#person"},"learningResourceType":"Interactive visualization","isAccessibleForFree":true}},{"@type":"ListItem","position":7,"item":{"@type":"LearningResource","name":"Linear Attention","url":"https://kushal25gupta.github.io/Portfolio/llm-visualizer/visualization/Linear_Attention.html","description":"Reorder feature-mapped attention into causal KᵀV and normalization states whose decoding memory does not grow with sequence length.","keywords":["attention","recurrent state"],"author":{"@id":"https://kushal25gupta.github.io/Portfolio/landing.html#person"},"learningResourceType":"Interactive visualization","isAccessibleForFree":true}},{"@type":"ListItem","position":8,"item":{"@type":"LearningResource","name":"Sliding Window Attention","url":"https://kushal25gupta.github.io/Portfolio/llm-visualizer/visualization/SWA.html","description":"Restrict each token to a local causal band. This page uses readable dense reference code and explains the optimized O(T·W) kernel separately.","keywords":["attention","local context"],"author":{"@id":"https://kushal25gupta.github.io/Portfolio/landing.html#person"},"learningResourceType":"Interactive visualization","isAccessibleForFree":true}},{"@type":"ListItem","position":9,"item":{"@type":"LearningResource","name":"Rotary Position Embedding","url":"https://kushal25gupta.github.io/Portfolio/llm-visualizer/visualization/RoPE.html","description":"Rotate query and key pairs by position so relative distance emerges inside the dot product.","keywords":["position","rotation"],"author":{"@id":"https://kushal25gupta.github.io/Portfolio/landing.html#person"},"learningResourceType":"Interactive visualization","isAccessibleForFree":true}},{"@type":"ListItem","position":10,"item":{"@type":"LearningResource","name":"DeltaNet","url":"https://kushal25gupta.github.io/Portfolio/llm-visualizer/visualization/DeltaNet.html","description":"Read an old key association, correct its value with a learned Delta update, and schedule the recurrence sequentially or in chunks.","keywords":["fast weights","delta rule"],"author":{"@id":"https://kushal25gupta.github.io/Portfolio/landing.html#person"},"learningResourceType":"Interactive visualization","isAccessibleForFree":true}},{"@type":"ListItem","position":11,"item":{"@type":"LearningResource","name":"FlashAttention","url":"https://kushal25gupta.github.io/Portfolio/llm-visualizer/visualization/Flash_Attention.html","description":"Tile exact attention with online softmax so the full score matrix is never materialized in high-bandwidth memory.","keywords":["attention","IO-aware"],"author":{"@id":"https://kushal25gupta.github.io/Portfolio/landing.html#person"},"learningResourceType":"Interactive visualization","isAccessibleForFree":true}},{"@type":"ListItem","position":12,"item":{"@type":"LearningResource","name":"Speculative Decoding","url":"https://kushal25gupta.github.io/Portfolio/llm-visualizer/visualization/Speculative_Decoding.html","description":"Use a small draft model to propose several tokens, then verify them together with the target model while preserving the target distribution.","keywords":["decoding","draft and verify"],"author":{"@id":"https://kushal25gupta.github.io/Portfolio/landing.html#person"},"learningResourceType":"Interactive visualization","isAccessibleForFree":true}},{"@type":"ListItem","position":13,"item":{"@type":"LearningResource","name":"Quantization","url":"https://kushal25gupta.github.io/Portfolio/llm-visualizer/visualization/Quantization.html","description":"Compare FP16, INT8, and INT4 weight storage, SmoothQuant outlier migration, integer matrix multiplication, and quantization error.","keywords":["compression","integer inference"],"author":{"@id":"https://kushal25gupta.github.io/Portfolio/landing.html#person"},"learningResourceType":"Interactive visualization","isAccessibleForFree":true}},{"@type":"ListItem","position":14,"item":{"@type":"LearningResource","name":"PagedAttention","url":"https://kushal25gupta.github.io/Portfolio/llm-visualizer/visualization/Paged_Attention.html","description":"Map logical KV blocks onto non-contiguous GPU pages to reduce fragmentation, batch requests efficiently, and share cached prefixes.","keywords":["KV cache","paging","serving"],"author":{"@id":"https://kushal25gupta.github.io/Portfolio/landing.html#person"},"learningResourceType":"Interactive visualization","isAccessibleForFree":true}},{"@type":"ListItem","position":15,"item":{"@type":"LearningResource","name":"Multi-Head Latent Attention","url":"https://kushal25gupta.github.io/Portfolio/llm-visualizer/visualization/MLA.html","description":"Cache a compact latent per block and reconstruct keys and values only when attention needs them.","keywords":["attention","compressed cache"],"author":{"@id":"https://kushal25gupta.github.io/Portfolio/landing.html#person"},"learningResourceType":"Interactive visualization","isAccessibleForFree":true}},{"@type":"ListItem","position":16,"item":{"@type":"LearningResource","name":"Gated DeltaNet and KDA","url":"https://kushal25gupta.github.io/Portfolio/llm-visualizer/visualization/Gated_DeltaNet_KDA.html","description":"Combine global or channel-wise forgetting with targeted Delta replacement and chunk-wise recurrent-state computation.","keywords":["linear attention","gating","KDA"],"author":{"@id":"https://kushal25gupta.github.io/Portfolio/landing.html#person"},"learningResourceType":"Interactive visualization","isAccessibleForFree":true}},{"@type":"ListItem","position":17,"item":{"@type":"LearningResource","name":"Attention Residuals","url":"https://kushal25gupta.github.io/Portfolio/llm-visualizer/visualization/AttnRes.html","description":"Replace fixed accumulation across model depth with learned softmax selection over earlier block representations.","keywords":["residual stream","depth attention"],"author":{"@id":"https://kushal25gupta.github.io/Portfolio/landing.html#person"},"learningResourceType":"Interactive visualization","isAccessibleForFree":true}},{"@type":"ListItem","position":18,"item":{"@type":"LearningResource","name":"Kimi K3 Hybrid Architecture","url":"https://kushal25gupta.github.io/Portfolio/llm-visualizer/visualization/KimiK3.html","description":"Explore a reduced educational Kimi K3 macrocycle combining KDA, Gated MLA, Stable LatentMoE, SiTU, and blockwise AttnRes.","keywords":["hybrid architecture","KDA","MoE"],"author":{"@id":"https://kushal25gupta.github.io/Portfolio/landing.html#person"},"learningResourceType":"Interactive visualization","isAccessibleForFree":true}}]},{"@type":"BreadcrumbList","@id":"https://kushal25gupta.github.io/Portfolio/llm-visualizer/#breadcrumb","itemListElement":[{"@type":"ListItem","position":1,"name":"Kushal Gupta","item":"https://kushal25gupta.github.io/Portfolio/landing.html"},{"@type":"ListItem","position":2,"name":"LLM Improvement Visualizer","item":"https://kushal25gupta.github.io/Portfolio/llm-visualizer/"}]},{"@type":"Person","@id":"https://kushal25gupta.github.io/Portfolio/landing.html#person","name":"Kushal Gupta","url":"https://kushal25gupta.github.io/Portfolio/landing.html","description":"Software engineer, full-stack & cloud builder, competitive programmer, and mentor working on data-governance platforms, cloud infrastructure, and applied AI.","jobTitle":["Software Engineer","Full-Stack & Cloud Engineer","Builder"],"sameAs":["https://linkedin.com/in/kushal25gupta","https://leetcode.com/u/Kushal25Gupta/","https://www.codechef.com/users/kushal25gupta","https://github.com/Kushal25Gupta"]},{"@type":"WebSite","@id":"https://kushal25gupta.github.io/Portfolio/#website","url":"https://kushal25gupta.github.io/Portfolio/","name":"Kushal Gupta","alternateName":"kushal25gupta.github.io","publisher":{"@id":"https://kushal25gupta.github.io/Portfolio/landing.html#person"},"inLanguage":"en-IN"}]}</script>
+</head>
+<body>
+<a class="catalog-skip-link" href="#visualizer-content">Skip to visualizations</a>
+<header class="global-nav" aria-label="Primary navigation">
+  <a class="global-wordmark" href="../landing.html#meet" aria-label="Kushal Gupta home">
+    <span class="global-wordmark__mark">KG</span>
+    <span class="global-wordmark__copy"><strong>Kushal Gupta</strong><small>Builder · Competitor · Mentor</small></span>
+  </a>
+
+  <nav class="global-nav__links" aria-label="Main links">
+    <a href="../landing.html#meet">About</a><a href="../landing.html#projects">Projects</a>
+    <details class="global-explorations">
+      <summary>Explorations<span class="global-explorations__chevron" aria-hidden="true"></span></summary>
+      <div class="global-explorations__menu">
+        <a href="../llm-visualizer/index.html" aria-current="page">
+          <svg class="global-ffnn-icon" viewBox="0 0 48 32" aria-hidden="true"><path d="M8 8 24 6m-16 2 16 20M8 24 24 6M8 24l16 4M24 6l16 6M24 6l16 14M24 28l16-16m-16 16 16-8"/><circle cx="8" cy="8" r="3"/><circle cx="8" cy="24" r="3"/><circle cx="24" cy="6" r="3"/><circle cx="24" cy="28" r="3"/><circle cx="40" cy="12" r="3"/><circle cx="40" cy="20" r="3"/></svg>
+          <span><strong>LLM Improvement Visualizer</strong><small>See transformer internals in motion</small></span>
+        </a>
+        <a href="../llm-inference-visualizer/index.html">
+          <svg class="global-inference-icon" viewBox="0 0 48 32" width="45" height="32" style="color:var(--global-brand);overflow:visible" aria-hidden="true"><g fill="currentColor"><circle class="inference-token" cx="3.5" cy="11" r="1.8"/><circle class="inference-token" cx="8.5" cy="16" r="1.8"/><circle class="inference-token" cx="3.5" cy="21" r="1.8"/></g><g fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round"><path class="inference-flow" stroke-width="1.25" d="M10.5 16h4m-2-2 2 2-2 2"/><rect class="inference-frame" stroke-width="1.5" x="16" y="4" width="18" height="24" rx="5"/><path class="inference-layer" stroke-width="1.7" d="M21 10h8m-8 6h8m-8 6h8"/><path class="inference-flow" stroke-width="1.25" d="M34 16h10m-3.5-3.5L44 16l-3.5 3.5"/></g></svg>
+          <span><strong>LLM Inference Visualizer</strong><small>Follow one request through the serving stack</small></span>
+        </a>
+      </div>
+    </details>
+    <a class="global-hire-btn" href="../hire-me/index.html">Hire Me</a>
+  </nav>
+
+  <div class="global-nav__actions" aria-label="External profiles and actions">
+    <a class="global-youtube" href="https://github.com/Kushal25Gupta" target="_blank" rel="me noopener noreferrer" aria-label="GitHub"><img class="global-brand-icon" src="../assets/images/social-icons/github.svg" alt="" width="20" height="20"><strong>GitHub</strong></a>
+    <a class="global-nav__icon" href="https://linkedin.com/in/kushal25gupta" target="_blank" rel="me noopener noreferrer" aria-label="LinkedIn"><img class="global-brand-icon" src="../assets/images/social-icons/linkedin.svg?v=8d3b22107307" alt="" width="20" height="20"></a>
+    <a class="global-nav__icon" href="https://leetcode.com/u/Kushal25Gupta/" target="_blank" rel="me noopener noreferrer" aria-label="LeetCode"><img class="global-brand-icon" src="../assets/images/social-icons/leetcode.svg" alt="" width="20" height="20"></a>
+    <a class="global-nav__icon" href="https://www.codechef.com/users/kushal25gupta" target="_blank" rel="me noopener noreferrer" aria-label="CodeChef"><img class="global-brand-icon" src="../assets/images/social-icons/codechef.svg" alt="" width="20" height="20"></a>
+    <a class="global-nav__icon global-replay" href="../index.html?replay=1" aria-label="Replay KushalGPT introduction"><span aria-hidden="true">↻</span></a>
+  </div>
+
+  <details class="global-mobile-menu">
+    <summary aria-label="Open navigation"><span>Menu</span><span class="global-mobile-menu__icon" aria-hidden="true"><i></i><i></i></span></summary>
+    <nav aria-label="Mobile navigation">
+      <a href="../landing.html#meet">About</a><a href="../landing.html#projects">Projects</a>
+      <span class="global-mobile-menu__label">Explorations</span>
+      <a href="../llm-visualizer/index.html" aria-current="page">LLM Improvement Visualizer</a>
+      <a href="../llm-inference-visualizer/index.html">LLM Inference Visualizer</a>
+      <a href="../hire-me/index.html">Hire Me</a><a href="../assets/resume/Kushal_Gupta_Resume.pdf" target="_blank" rel="noopener noreferrer">View Resume ↗</a>
+      <span class="global-mobile-menu__label">Connect</span>
+      <div class="global-mobile-menu__socials" aria-label="Social profiles">
+        <a href="https://github.com/Kushal25Gupta" target="_blank" rel="me noopener noreferrer" aria-label="GitHub"><img class="global-brand-icon" src="../assets/images/social-icons/github.svg" alt="" width="20" height="20"></a>
+        <a href="https://linkedin.com/in/kushal25gupta" target="_blank" rel="me noopener noreferrer" aria-label="LinkedIn"><img class="global-brand-icon" src="../assets/images/social-icons/linkedin.svg?v=8d3b22107307" alt="" width="20" height="20"></a>
+        <a href="https://leetcode.com/u/Kushal25Gupta/" target="_blank" rel="me noopener noreferrer" aria-label="LeetCode"><img class="global-brand-icon" src="../assets/images/social-icons/leetcode.svg" alt="" width="20" height="20"></a>
+        <a href="https://www.codechef.com/users/kushal25gupta" target="_blank" rel="me noopener noreferrer" aria-label="CodeChef"><img class="global-brand-icon" src="../assets/images/social-icons/codechef.svg" alt="" width="20" height="20"></a>
+      </div>
+    </nav>
+  </details>
+</header>
+<main id="visualizer-content" class="wrap" tabindex="-1">
+  <div class="left">
+    <header>
+      <div class="eyebrow">Foundation and research timeline · 2017–2026</div>
+      <h1 aria-label="Visualizations to understand LLM Internals with Code">Visualizations to understand<br> <span class="hl">LLM Internals</span> with Code</h1>
+      <p>The LLM Improvement Visualizer is a free collection of interactive, code-linked walkthroughs
+         of transformer internals. Each lesson pairs readable PyTorch with a live flow diagram so you
+         can inspect tensor shapes, compute costs, memory savings, and the primary research.</p>
+      <div class="meta">Scroll the research timeline · hover a technique to preview</div>
+    </header>
+
+    <div class="timeline-scroll">
+    <div class="timeline" aria-label="Timeline of technique papers">
+      <article class="timeline-entry" style="--dot:var(--green)" data-year="BASE" data-part="all" data-tech="MinGPT with Attention"><span class="timeline-dot" aria-hidden="true"></span><span class="timeline-year">BASE</span><a class="timeline-card" href="visualization/MinGPT.html"><div class="ct"><span class="d"></span><span class="card-name">MinGPT with Attention</span></div><div class="paper">Attention Is All You Need · Vaswani et al.</div><div class="card-reveal"><div class="cd">A minimal decoder-only Transformer with plain causal attention, learned position lookup, residual blocks, and next-token prediction.</div><div class="cg"><span>foundation · complete flow</span><span class="go">open →</span></div></div></a></article>
+      <article class="timeline-entry" style="--dot:var(--accent)" data-year="2017" data-part="embedding" data-tech="Sinusoidal PE"><span class="timeline-dot" aria-hidden="true"></span><span class="timeline-year">2017</span><a class="timeline-card" href="visualization/Sinusoidal_PE.html"><div class="ct"><span class="d"></span><span class="card-name">Sinusoidal PE</span></div><div class="paper">Attention Is All You Need · Vaswani et al.</div><div class="card-reveal"><div class="cd">Fixed sine and cosine frequencies give token vectors an explicit, non-learned sense of position.</div><div class="card-cue">position: added to the token embedding</div><div class="cg"><span>position · foundational</span><span class="go">open →</span></div></div></a></article>
+      <article class="timeline-entry" style="--dot:var(--orange)" data-year="2017" data-part="mlp" data-tech="Mixture of Experts"><span class="timeline-dot" aria-hidden="true"></span><span class="timeline-year">2017</span><a class="timeline-card" href="visualization/MoE.html"><div class="ct"><span class="d"></span><span class="card-name">Mixture of Experts</span></div><div class="paper">Sparsely-Gated Mixture-of-Experts · Shazeer et al.</div><div class="card-reveal"><div class="cd">A learned router activates only a small subset of expert networks for each token.</div><div class="cg"><span>feed-forward · sparse compute</span><span class="go">open →</span></div></div></a></article>
+      <article class="timeline-entry" style="--dot:var(--pink)" data-year="2019" data-part="attention" data-tech="KV Cache"><span class="timeline-dot" aria-hidden="true"></span><span class="timeline-year">2019</span><a class="timeline-card" href="visualization/kv_cache.html"><div class="ct"><span class="d"></span><span class="card-name">KV Cache</span></div><div class="paper">Fast Transformer Decoding · Shazeer</div><div class="card-reveal"><div class="cd">Reuse previously computed keys and values during autoregressive decoding instead of recomputing the past.</div><div class="cg"><span>inference · reuse</span><span class="go">open →</span></div></div></a></article>
+      <article class="timeline-entry" style="--dot:var(--green)" data-year="2019" data-part="attention" data-tech="MQA · GQA"><span class="timeline-dot" aria-hidden="true"></span><span class="timeline-year">2019</span><a class="timeline-card" href="visualization/MQA_GQA.html"><div class="ct"><span class="d"></span><span class="card-name">MQA · GQA</span></div><div class="paper">MQA 2019 · GQA extension 2023</div><div class="card-reveal"><div class="cd">Share key/value heads across many query heads to reduce cache bandwidth and memory.</div><div class="cg"><span>attention · shared KV</span><span class="go">open →</span></div></div></a></article>
+      <article class="timeline-entry" style="--dot:var(--purple)" data-year="2019/20" data-part="mlp" data-tech="Modern Transformer Block"><span class="timeline-dot" aria-hidden="true"></span><span class="timeline-year">2019/20</span><a class="timeline-card" href="visualization/Modern_Block.html"><div class="ct"><span class="d"></span><span class="card-name">Modern Transformer Block</span></div><div class="paper">RMSNorm 2019 · SwiGLU 2020</div><div class="card-reveal"><div class="cd">Compare the classic LayerNorm and GELU block with the RMSNorm and SwiGLU design used by many modern decoder models.</div><div class="cg"><span>block · normalization · gated MLP</span><span class="go">open →</span></div></div></a></article>
+      <article class="timeline-entry" style="--dot:var(--green)" data-year="2020" data-part="attention" data-tech="Linear Attention"><span class="timeline-dot" aria-hidden="true"></span><span class="timeline-year">2020</span><a class="timeline-card" href="visualization/Linear_Attention.html"><div class="ct"><span class="d"></span><span class="card-name">Linear Attention</span></div><div class="paper">Transformers are RNNs · Katharopoulos et al.</div><div class="card-reveal"><div class="cd">Reorder feature-mapped attention into causal KᵀV and normalization states whose decoding memory does not grow with sequence length.</div><div class="cg"><span>attention · recurrent state</span><span class="go">open →</span></div></div></a></article>
+      <article class="timeline-entry" style="--dot:var(--cyan)" data-year="2020" data-part="attention" data-tech="Sliding Window"><span class="timeline-dot" aria-hidden="true"></span><span class="timeline-year">2020</span><a class="timeline-card" href="visualization/SWA.html"><div class="ct"><span class="d"></span><span class="card-name">Sliding Window</span></div><div class="paper">Longformer · Beltagy et al.</div><div class="card-reveal"><div class="cd">Restrict each token to a local causal band. This page uses readable dense reference code and explains the optimized O(T·W) kernel separately.</div><div class="cg"><span>attention · local context</span><span class="go">open →</span></div></div></a></article>
+      <article class="timeline-entry" style="--dot:var(--pink)" data-year="2021" data-part="attention" data-tech="RoPE"><span class="timeline-dot" aria-hidden="true"></span><span class="timeline-year">2021</span><a class="timeline-card" href="visualization/RoPE.html"><div class="ct"><span class="d"></span><span class="card-name">RoPE</span></div><div class="paper">RoFormer · Su et al.</div><div class="card-reveal"><div class="cd">Rotate query and key pairs by position so relative distance emerges inside the dot product.</div><div class="card-cue">position: applied to queries and keys in attention</div><div class="cg"><span>position · rotation</span><span class="go">open →</span></div></div></a></article>
+      <article class="timeline-entry" style="--dot:var(--cyan)" data-year="2021/24" data-part="attention" data-tech="DeltaNet"><span class="timeline-dot" aria-hidden="true"></span><span class="timeline-year">2021/24</span><a class="timeline-card" href="visualization/DeltaNet.html"><div class="ct"><span class="d"></span><span class="card-name">DeltaNet</span></div><div class="paper">Fast Weight Programmers 2021 · Parallel DeltaNet 2024</div><div class="card-reveal"><div class="cd">Read an old key association, correct its value with a learned Delta update, and schedule the recurrence sequentially or in chunks.</div><div class="cg"><span>fast weights · delta rule</span><span class="go">open →</span></div></div></a></article>
+      <article class="timeline-entry" style="--dot:var(--purple)" data-year="2022" data-part="attention" data-tech="Flash Attention"><span class="timeline-dot" aria-hidden="true"></span><span class="timeline-year">2022</span><a class="timeline-card" href="visualization/Flash_Attention.html"><div class="ct"><span class="d"></span><span class="card-name">Flash Attention</span></div><div class="paper">FlashAttention · Dao et al.</div><div class="card-reveal"><div class="cd">Tile exact attention with online softmax so the full score matrix is never materialized in high-bandwidth memory.</div><div class="cg"><span>attention · IO-aware</span><span class="go">open →</span></div></div></a></article>
+      <article class="timeline-entry" style="--dot:var(--cyan)" data-year="2022" data-part="output" data-tech="Speculative Decoding"><span class="timeline-dot" aria-hidden="true"></span><span class="timeline-year">2022</span><a class="timeline-card" href="visualization/Speculative_Decoding.html"><div class="ct"><span class="d"></span><span class="card-name">Speculative Decoding</span></div><div class="paper">Speculative Decoding · Leviathan et al.</div><div class="card-reveal"><div class="cd">Use a small draft model to propose several tokens, then verify them together with the target model while preserving the target distribution.</div><div class="cg"><span>decoding · draft and verify</span><span class="go">open →</span></div></div></a></article>
+      <article class="timeline-entry" style="--dot:var(--yellow)" data-year="2022" data-part="attention" data-tech="Quantization"><span class="timeline-dot" aria-hidden="true"></span><span class="timeline-year">2022</span><a class="timeline-card" href="visualization/Quantization.html"><div class="ct"><span class="d"></span><span class="card-name">Quantization</span></div><div class="paper">SmoothQuant · Xiao et al.</div><div class="card-reveal"><div class="cd">Compare FP16, INT8, and INT4 weight storage, SmoothQuant outlier migration, integer matrix multiplication, and quantization error.</div><div class="cg"><span>compression · integer inference</span><span class="go">open →</span></div></div></a></article>
+      <article class="timeline-entry" style="--dot:var(--orange)" data-year="2023" data-part="attention" data-tech="PagedAttention"><span class="timeline-dot" aria-hidden="true"></span><span class="timeline-year">2023</span><a class="timeline-card" href="visualization/Paged_Attention.html"><div class="ct"><span class="d"></span><span class="card-name">PagedAttention</span></div><div class="paper">vLLM · Kwon et al. 2023</div><div class="card-reveal"><div class="cd">Map logical KV blocks onto non-contiguous GPU pages to reduce fragmentation, batch requests efficiently, and share cached prefixes.</div><div class="cg"><span>KV cache · paging · serving</span><span class="go">open →</span></div></div></a></article>
+      <article class="timeline-entry" style="--dot:var(--orange)" data-year="2024" data-part="attention" data-tech="Latent · MLA"><span class="timeline-dot" aria-hidden="true"></span><span class="timeline-year">2024</span><a class="timeline-card" href="visualization/MLA.html"><div class="ct"><span class="d"></span><span class="card-name">Latent · MLA</span></div><div class="paper">DeepSeek-V2 · DeepSeek-AI</div><div class="card-reveal"><div class="cd">Cache a compact latent per block and reconstruct keys and values only when attention needs them.</div><div class="cg"><span>attention · compressed cache</span><span class="go">open →</span></div></div></a></article>
+      <article class="timeline-entry" style="--dot:var(--pink)" data-year="2024/25" data-part="attention" data-tech="Gated DeltaNet · KDA"><span class="timeline-dot" aria-hidden="true"></span><span class="timeline-year">2024/25</span><a class="timeline-card" href="visualization/Gated_DeltaNet_KDA.html"><div class="ct"><span class="d"></span><span class="card-name">Gated DeltaNet · KDA</span></div><div class="paper">Gated Delta Networks 2024 · Kimi Linear 2025</div><div class="card-reveal"><div class="cd">Combine global or channel-wise forgetting with targeted Delta replacement and chunk-wise recurrent-state computation.</div><div class="cg"><span>linear attention · gating · KDA</span><span class="go">open →</span></div></div></a></article>
+      <article class="timeline-entry" style="--dot:var(--purple)" data-year="2026" data-part="norm" data-tech="AttnRes"><span class="timeline-dot" aria-hidden="true"></span><span class="timeline-year">2026</span><a class="timeline-card" href="visualization/AttnRes.html"><div class="ct"><span class="d"></span><span class="card-name">AttnRes</span></div><div class="paper">Attention Residuals · Kimi Team</div><div class="card-reveal"><div class="cd">Replace fixed accumulation across model depth with learned softmax selection over earlier block representations.</div><div class="cg"><span>residual stream · depth attention</span><span class="go">open →</span></div></div></a></article>
+      <article class="timeline-entry" style="--dot:var(--accent)" data-year="2026" data-part="attention,norm,mlp" data-tech="Kimi K3"><span class="timeline-dot" aria-hidden="true"></span><span class="timeline-year">2026</span><a class="timeline-card" href="visualization/KimiK3.html"><div class="ct"><span class="d"></span><span class="card-name">Kimi K3</span></div><div class="paper">Kimi K3: Open Frontier Intelligence · Kimi Team</div><div class="card-reveal"><div class="cd">Explore a reduced educational Kimi K3 macrocycle combining KDA, Gated MLA, Stable LatentMoE, SiTU, and blockwise AttnRes.</div><div class="cg"><span>hybrid architecture · KDA · MoE</span><span class="go">open →</span></div></div></a></article>
+    </div>
+
+    </div>
+  </div>
+
+  <div class="right">
+    <div class="diagram-wrap">
+      <svg class="tf" viewBox="0 0 280 640" xmlns="http://www.w3.org/2000/svg" role="img" aria-label="LLM architecture">
+        <defs>
+          <marker id="a" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto">
+            <path d="M0 0 L10 5 L0 10 z" fill="#8a7d66"/>
+          </marker>
+        </defs>
+        
+        <g stroke="#463a2c" stroke-width="1.6" marker-end="url(#a)">
+          <line x1="140" y1="588" x2="140" y2="562"/>
+          <line x1="140" y1="510" x2="140" y2="486"/>
+          <line x1="140" y1="452" x2="140" y2="402"/>
+          <line x1="140" y1="372" x2="140" y2="338"/>
+          <line x1="140" y1="304" x2="140" y2="286"/>
+          <line x1="140" y1="256" x2="140" y2="204"/>
+          <line x1="140" y1="174" x2="140" y2="152"/>
+          <line x1="140" y1="122" x2="140" y2="100"/>
+          <line x1="140" y1="70" x2="140" y2="46"/>
+        </g>
+        
+        <rect x="34" y="248" width="212" height="248" rx="14" fill="rgba(201,167,93,.03)" stroke="#3a3023" stroke-dasharray="8 5" stroke-width="1"/>
+        <rect x="150" y="239" width="96" height="18" rx="9" fill="var(--bg2)" stroke="var(--bg4)"/>
+        <text x="198" y="252" text-anchor="middle" font-family="'Iowan Old Style',Palatino,Georgia,serif" font-size="10.5" font-weight="700" fill="#b1a487">Block × N</text>
+
+        
+        
+        <g class="arch-node" data-part="input">
+          <rect x="60" y="588" width="160" height="34" rx="8" fill="rgba(132,172,201,.10)" stroke="#84acc9" stroke-width="1.5"/>
+          <text x="140" y="609" text-anchor="middle" font-family="'Iowan Old Style',Palatino,Georgia,serif" font-size="12" fill="#ece1cd">Input tokens</text>
+        </g>
+        
+        <g class="arch-node" data-part="embedding">
+          <rect x="46" y="510" width="188" height="52" rx="9" fill="rgba(132,172,201,.10)" stroke="#84acc9" stroke-width="1.5"/>
+          <text x="140" y="540" text-anchor="middle" font-family="'Iowan Old Style',Palatino,Georgia,serif" font-size="12" font-weight="600" fill="#ece1cd">Token Embedding</text>
+        </g>
+        
+        <g class="arch-node" data-part="attention">
+          <rect x="52" y="452" width="176" height="34" rx="8" fill="rgba(143,184,124,.10)" stroke="#8fb87c" stroke-width="1.5"/>
+          <text x="140" y="473" text-anchor="middle" font-family="'Iowan Old Style',Palatino,Georgia,serif" font-size="12" fill="#ece1cd">Multi-Head Attention</text>
+        </g>
+        
+        <g class="arch-node" data-part="norm">
+          <rect x="52" y="372" width="176" height="30" rx="8" fill="rgba(183,156,203,.10)" stroke="#b79ccb" stroke-width="1.5"/>
+          <text x="140" y="391" text-anchor="middle" font-family="'Iowan Old Style',Palatino,Georgia,serif" font-size="11.5" fill="#ece1cd">Add &amp; Norm</text>
+        </g>
+        
+        <g class="arch-node" data-part="mlp">
+          <rect x="52" y="304" width="176" height="34" rx="8" fill="rgba(211,163,92,.10)" stroke="#d3a35c" stroke-width="1.5"/>
+          <text x="140" y="325" text-anchor="middle" font-family="'Iowan Old Style',Palatino,Georgia,serif" font-size="12" fill="#ece1cd">Feed Forward (MLP)</text>
+        </g>
+        
+        <g class="arch-node" data-part="norm">
+          <rect x="52" y="256" width="176" height="30" rx="8" fill="rgba(183,156,203,.10)" stroke="#b79ccb" stroke-width="1.5"/>
+          <text x="140" y="275" text-anchor="middle" font-family="'Iowan Old Style',Palatino,Georgia,serif" font-size="11.5" fill="#ece1cd">Add &amp; Norm</text>
+        </g>
+        
+        <g class="arch-node" data-part="norm">
+          <rect x="60" y="174" width="160" height="30" rx="8" fill="rgba(183,156,203,.10)" stroke="#b79ccb" stroke-width="1.5"/>
+          <text x="140" y="193" text-anchor="middle" font-family="'Iowan Old Style',Palatino,Georgia,serif" font-size="11.5" fill="#ece1cd">Final LayerNorm</text>
+        </g>
+        
+        <g class="arch-node" data-part="output">
+          <rect x="60" y="122" width="160" height="30" rx="8" fill="rgba(207,133,113,.10)" stroke="#cf8571" stroke-width="1.5"/>
+          <text x="140" y="141" text-anchor="middle" font-family="'Iowan Old Style',Palatino,Georgia,serif" font-size="11.5" fill="#ece1cd">Linear → Vocab</text>
+        </g>
+        
+        <g class="arch-node" data-part="output">
+          <rect x="60" y="70" width="160" height="30" rx="8" fill="rgba(207,133,113,.10)" stroke="#cf8571" stroke-width="1.5"/>
+          <text x="140" y="89" text-anchor="middle" font-family="'Iowan Old Style',Palatino,Georgia,serif" font-size="11.5" fill="#ece1cd">Softmax</text>
+        </g>
+        
+        <g>
+          <text x="140" y="36" text-anchor="middle" font-family="'Iowan Old Style',Palatino,Georgia,serif" font-size="12" font-style="italic" fill="#c9a75d">next-token probabilities</text>
+        </g>
+        <g id="tech-change-marker" opacity="0" pointer-events="none">
+          <rect width="240" height="18" rx="9" fill="var(--bg2)" stroke="#cf90b1" stroke-width="1.2"/>
+          <text id="tech-change-label" x="120" y="12.5" text-anchor="middle" font-family="'Fira Code',monospace" font-size="8" font-weight="700" fill="#cf90b1">◆ technique change</text>
+        </g>
+      </svg>
+      <div class="cap">a decoder-only LLM (GPT)</div>
+      <div id="timeline-diagram-status" class="sr-only" aria-live="polite"></div>
+      <div class="legend">
+        <div class="li"><span class="ld" style="background:#84acc9"></span>Embedding</div>
+        <div class="li"><span class="ld" style="background:#cf90b1"></span>Position</div>
+        <div class="li"><span class="ld" style="background:#8fb87c"></span>Attention</div>
+        <div class="li"><span class="ld" style="background:#d3a35c"></span>MLP</div>
+        <div class="li"><span class="ld" style="background:#b79ccb"></span>Norm</div>
+        <div class="li"><span class="ld" style="background:#cf8571"></span>Output</div>
+      </div>
+    </div>
+  </div>
+</main>
+<script>
+const timelineRoot=document.querySelector('.timeline-scroll');
+const timelineEntries=[...document.querySelectorAll('.timeline-entry')];
+const timelineTrack=document.querySelector('.timeline');
+const diagramParts=[...document.querySelectorAll('.arch-node[data-part]')];
+const changeMarker=document.getElementById('tech-change-marker');
+const changeLabel=document.getElementById('tech-change-label');
+const diagramStatus=document.getElementById('timeline-diagram-status');
+const partNames={input:'Input Tokens',embedding:'Token Embedding',attention:'Multi-Head Attention',norm:'Normalization',mlp:'Feed Forward (MLP)',output:'Output Generation'};
+const partLabels={input:'Input',embedding:'Embedding',attention:'Attention',norm:'Norm / residual',mlp:'MLP / MoE',output:'Output'};
+function activateTimeline(entry){
+  if(!entry)return;
+  const parts=entry.dataset.part.split(',').map(part=>part.trim()).filter(Boolean);
+  const completeFlow=parts.includes('all');
+  const targets=completeFlow?diagramParts:diagramParts.filter(node=>parts.includes(node.dataset.part));
+  const target=targets[0];
+  const techniqueColor=getComputedStyle(entry).getPropertyValue('--dot').trim()||'#cf90b1';
+  diagramParts.forEach(node=>{const active=targets.includes(node);node.classList.toggle('tech-highlight',active);if(active)node.style.setProperty('--tech-color',techniqueColor)});
+  if(target&&changeMarker&&changeLabel){
+    const rect=target.querySelector('rect');
+    const markerY=completeFlow?6:Number(rect.getAttribute('y'))+Number(rect.getAttribute('height'))+5;
+    const label=completeFlow?'Complete model flow':parts.map(part=>partLabels[part]).filter(Boolean).join(' · ');
+    changeMarker.setAttribute('transform',`translate(20 ${markerY})`);
+    changeMarker.setAttribute('opacity','1');
+    changeMarker.querySelector('rect').setAttribute('stroke',techniqueColor);
+    changeLabel.setAttribute('fill',techniqueColor);
+    changeLabel.textContent=`◆ ${entry.dataset.tech}: ${label}`;
+    changeLabel.setAttribute('font-size','8');
+    const labelWidth=changeLabel.getComputedTextLength();
+    if(labelWidth>216)changeLabel.setAttribute('font-size',String(Math.max(5.8,8*(216/labelWidth))));
+  }
+  if(diagramStatus){
+    const affected=completeFlow?'the complete model flow':parts.map(part=>partNames[part]).filter(Boolean).join(', ');
+    diagramStatus.textContent=`${entry.dataset.tech} changes ${affected} in the LLM diagram.`;
+  }
+}
+function clearTimelinePreview(){
+  diagramParts.forEach(node=>node.classList.remove('tech-highlight'));
+  if(changeMarker)changeMarker.setAttribute('opacity','0');
+  if(diagramStatus)diagramStatus.textContent='';
+}
+let currentTimelineEntry=null;
+function setTimelineProgress(entry){
+  const dot=entry?.querySelector('.timeline-dot');
+  if(!timelineTrack||!dot)return;
+  currentTimelineEntry=entry;
+  const trackRect=timelineTrack.getBoundingClientRect();
+  const dotRect=dot.getBoundingClientRect();
+  const lineTop=Number.parseFloat(getComputedStyle(timelineTrack).getPropertyValue('--timeline-line-top'))||8;
+  const dotCenter=dotRect.top+(dotRect.height/2);
+  const maxProgress=Math.max(0,timelineTrack.scrollHeight-(lineTop*2));
+  const progress=Math.max(0,Math.min(maxProgress,dotCenter-trackRect.top-lineTop));
+  timelineTrack.style.setProperty('--timeline-progress',`${progress}px`);
+  timelineEntries.forEach(item=>item.classList.toggle('timeline-current',item===entry));
+}
+let timelineProgressFrame=0;
+function syncTimelineProgress(){
+  timelineProgressFrame=0;
+  if(!timelineEntries.length)return;
+  const desktop=innerWidth>900;
+  const scroller=desktop?timelineRoot:document.scrollingElement;
+  if(scroller&&scroller.scrollTop<=1){
+    setTimelineProgress(timelineEntries[0]);
+    return;
+  }
+  if(scroller&&scroller.scrollTop>=scroller.scrollHeight-scroller.clientHeight-2){
+    setTimelineProgress(timelineEntries[timelineEntries.length-1]);
+    return;
+  }
+  const rootRect=desktop&&timelineRoot?timelineRoot.getBoundingClientRect():{top:0,height:innerHeight};
+  const readingY=rootRect.top+(rootRect.height*.28);
+  const nearest=timelineEntries.reduce((best,entry)=>{
+    const dot=entry.querySelector('.timeline-dot');
+    const rect=dot.getBoundingClientRect();
+    const distance=Math.abs((rect.top+(rect.height/2))-readingY);
+    return !best||distance<best.distance?{entry,distance}:best;
+  },null);
+  setTimelineProgress(nearest?.entry);
+}
+function queueTimelineProgress(){
+  if(!timelineProgressFrame)timelineProgressFrame=requestAnimationFrame(syncTimelineProgress);
+}
+const timelineObserver=new IntersectionObserver(queueTimelineProgress,{root:innerWidth>900?timelineRoot:null,threshold:[0,.2,.6]});
+timelineEntries.forEach(entry=>{
+  timelineObserver.observe(entry);
+  entry.addEventListener('pointerenter',()=>activateTimeline(entry));
+  entry.addEventListener('pointerleave',clearTimelinePreview);
+  entry.addEventListener('focusin',()=>activateTimeline(entry));
+  entry.addEventListener('focusout',event=>{if(!entry.contains(event.relatedTarget))clearTimelinePreview()});
+});
+setTimelineProgress(timelineEntries[0]);
+timelineRoot?.addEventListener('scroll',queueTimelineProgress,{passive:true});
+addEventListener('scroll',queueTimelineProgress,{passive:true});
+addEventListener('resize',queueTimelineProgress);
+queueTimelineProgress();
+</script>
+</body>
+</html>

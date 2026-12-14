@@ -1,0 +1,224 @@
+<!doctype html>
+<html lang="en" data-theme="dark">
+  <head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <meta name="description" content="Enter Kushal Gupta's portfolio through an interactive 3D transformer journey across full-stack &amp; cloud engineering, competitive programming, building, and mentoring.">
+    <meta name="robots" content="noindex,follow">
+    <meta name="author" content="Kushal Gupta">
+    <meta name="theme-color" content="#17130d">
+    <meta name="color-scheme" content="dark">
+    <link rel="canonical" href="https://kushal25gupta.github.io/Portfolio/landing.html">
+    <meta property="og:type" content="profile">
+    <meta property="og:site_name" content="Kushal Gupta">
+    <meta property="og:locale" content="en_IN">
+    <meta property="og:url" content="https://kushal25gupta.github.io/Portfolio/landing.html">
+    <meta property="og:title" content="Kushal Gupta | Software Engineer · Full-Stack, Backend &amp; Cloud">
+    <meta property="og:description" content="Meet Kushal Gupta across cloud data-governance platforms at Google, ViewSend ICT (METI Japan), applied AI builds, competitive programming, and mentoring.">
+    <meta property="og:image" content="https://kushal25gupta.github.io/Portfolio/assets/images/social/kushal-gupta-og.png">
+    <meta property="og:image:type" content="image/png">
+    <meta property="og:image:width" content="1200">
+    <meta property="og:image:height" content="630">
+    <meta property="og:image:alt" content="Kushal Gupta  -  engineer, competitor, mentor, and builder">
+    <meta property="profile:first_name" content="Kushal">
+    <meta property="profile:last_name" content="Gupta">
+    <meta name="twitter:card" content="summary_large_image">
+    <meta name="twitter:title" content="Kushal Gupta | Software Engineer · Full-Stack, Backend &amp; Cloud">
+    <meta name="twitter:description" content="Meet Kushal Gupta across cloud data-governance platforms at Google, ViewSend ICT (METI Japan), applied AI builds, competitive programming, and mentoring.">
+    <meta name="twitter:image" content="https://kushal25gupta.github.io/Portfolio/assets/images/social/kushal-gupta-og.png">
+    <meta name="twitter:image:alt" content="Kushal Gupta  -  engineer, competitor, mentor, and builder">
+    <noscript><meta http-equiv="refresh" content="1;url=landing.html"></noscript>
+    <meta name="twitter:creator" content="@KushalG89668449">
+    <title>KushalGPT | Interactive Introduction to Kushal Gupta</title>
+    <link rel="icon" href="assets/images/favicon.svg?v=kg2" type="image/svg+xml">
+    <script>
+      (() => {
+        const params = new URLSearchParams(window.location.search);
+        const explicitIntro = params.get("replay") === "1" || params.has("stage");
+        const isMobile = window.matchMedia("(max-width: 820px)").matches;
+        let introSeen = false;
+
+        try {
+          introSeen = window.localStorage.getItem("kushalgpt-seen") === "1";
+        } catch {
+          introSeen = false;
+        }
+
+        if (isMobile || (!explicitIntro && introSeen)) {
+          window.location.replace("landing.html");
+        }
+      })();
+    </script>
+    <link rel="stylesheet" href="assets/css/color-schema.css?v=kg2">
+    <link rel="stylesheet" href="assets/css/loader.css?v=kg2">
+    <script src="assets/js/loader.js?v=kg2" defer></script>
+    <script src="assets/js/loader-three.bundle.js?v=kg2" defer></script>
+  </head>
+  <body data-stage="boot">
+    <main class="loader-shell" aria-labelledby="loader-title">
+      <canvas id="three-canvas" aria-hidden="true"></canvas>
+      <div class="loader-grid" aria-hidden="true"></div>
+
+      <aside class="transformer-rail" aria-label="Replay a transformer stage">
+        <div class="transformer-rail__header">
+          <span>Transformer</span>
+          <small>3D trace</small>
+        </div>
+        <ol>
+          <li><button class="transformer-layer" type="button" data-transformer-layer="boot" aria-label="Replay Prompt animation"><span>00</span><strong>Prompt</strong></button></li>
+          <li><button class="transformer-layer" type="button" data-transformer-layer="tokens" aria-label="Replay Tokens animation"><span>01</span><strong>Tokens</strong></button></li>
+          <li><button class="transformer-layer" type="button" data-transformer-layer="embedding" aria-label="Replay Embedding animation"><span>02</span><strong>Embedding</strong></button></li>
+          <li><button class="transformer-layer" type="button" data-transformer-layer="attention" aria-label="Replay Attention animation"><span>03</span><strong>Attention</strong></button></li>
+          <li><button class="transformer-layer" type="button" data-transformer-layer="experts" aria-label="Replay Skill MoE animation"><span>04</span><strong>Skill MoE</strong></button></li>
+          <li><button class="transformer-layer" type="button" data-transformer-layer="layers" aria-label="Replay FFN stack animation"><span>05</span><strong>FFN stack</strong></button></li>
+          <li><button class="transformer-layer" type="button" data-transformer-layer="vocab" aria-label="Replay Vocabulary animation"><span>06</span><strong>Vocabulary</strong></button></li>
+          <li><button class="transformer-layer" type="button" data-transformer-layer="softmax" aria-label="Replay Softmax animation"><span>07</span><strong>Softmax</strong></button></li>
+          <li><button class="transformer-layer" type="button" data-transformer-layer="final" aria-label="Replay Output animation"><span>08</span><strong>Output</strong></button></li>
+        </ol>
+        <button class="transformer-rail__next" id="transformer-next" type="button" aria-label="Continue to Kushal Gupta's portfolio">Next <span aria-hidden="true">→</span></button>
+      </aside>
+
+      <header class="loader-header">
+        <a class="loader-brand" href="landing.html" aria-label="Skip to Meet Kushal">
+          <span>KG</span>
+          <strong>KushalGPT</strong>
+        </a>
+        <div class="loader-runtime-wrap">
+          <div class="loader-runtime" aria-hidden="true">
+            <span class="runtime-dot"></span>
+            <span id="runtime-mode">Full local inference</span>
+            <span>9 stages · 4 heads · 8 experts</span>
+          </div>
+        </div>
+      </header>
+
+      <section class="inference-layout">
+        <div class="inference-main">
+          <div class="stage-heading">
+            <p id="stage-label">Initializing model</p>
+            <span id="stage-count" aria-hidden="true">01 / 09</span>
+          </div>
+
+          <h1 id="loader-title">KushalGPT <em>is thinking.</em></h1>
+
+          <div class="prompt-line" aria-label="Prompt being processed">
+            <span aria-hidden="true">›</span>
+            <p>Who is Kushal Gupta?</p>
+            <i aria-hidden="true"></i>
+          </div>
+
+          <div class="token-stream" aria-label="Input tokens">
+            <span data-token="0">[ Who ]</span>
+            <span data-token="1">[ is ]</span>
+            <span data-token="2">[ Kushal ]</span>
+            <span data-token="3">[ Gupta ]</span>
+            <span data-token="4">[ ? ]</span>
+          </div>
+
+          <div class="transformer-flow" aria-label="Transformer processing stages">
+            <div class="flow-node" data-node="0">
+              <span>01</span><strong>Tokenizer</strong><small>identity → tokens</small>
+            </div>
+            <i aria-hidden="true"><span class="token-packet">K</span></i>
+            <div class="flow-node" data-node="1">
+              <span>02</span><strong>Embedding</strong><small>experience space</small>
+            </div>
+            <i aria-hidden="true"><span class="token-packet">G</span></i>
+            <div class="flow-node" data-node="2">
+              <span>03</span><strong>Attention</strong><small>connect memories</small>
+            </div>
+            <i aria-hidden="true"><span class="token-packet">P</span></i>
+            <div class="flow-node" data-node="3">
+              <span>04</span><strong>MoE routing</strong><small>activate experts</small>
+            </div>
+            <i aria-hidden="true"><span class="token-packet">T</span></i>
+            <div class="flow-node" data-node="4">
+              <span>05</span><strong>Output</strong><small>sample identity</small>
+            </div>
+          </div>
+
+          <div class="residual-stream" aria-hidden="true">
+            <span>residual stream</span>
+            <i><b></b></i>
+            <small>identity signal preserved across every layer</small>
+          </div>
+
+          <div class="loader-progress" role="progressbar" aria-label="KushalGPT inference progress" aria-valuemin="0" aria-valuemax="100" aria-valuenow="4">
+            <span id="progress-fill"></span>
+          </div>
+          <div class="loader-meta">
+            <span id="loader-status" aria-live="polite">Booting transformer layers…</span>
+            <span id="progress-value" aria-hidden="true">04%</span>
+          </div>
+        </div>
+
+        <aside class="telemetry" aria-label="Live inference details">
+          <div class="telemetry-header">
+            <span>Model trace</span>
+            <span>context: 2021 → now</span>
+          </div>
+
+          <section class="memory-trace">
+            <h2>Attention memory graph</h2>
+            <div class="memory-graph" id="memory-graph" role="img" aria-label="A live graph connecting Kushal's engineering and competitive milestones">
+              <svg id="memory-links" aria-hidden="true"></svg>
+              <div class="memory-core" data-memory="core"><strong>KG</strong><span>context</span></div>
+              <div class="memory-node" data-memory="google" style="--x:12%;--y:20%;--node-color:var(--color-purple)"><strong>Google</strong><small>fastapi · terraform</small></div>
+              <div class="memory-node" data-memory="viewsend" style="--x:72%;--y:14%;--node-color:var(--color-cyan)"><strong>ViewSend ICT</strong><small>japan · n+1</small></div>
+              <div class="memory-node" data-memory="rivetdeploy" style="--x:81%;--y:57%;--node-color:var(--color-pink)"><strong>RivetDeploy</strong><small>aws · docker</small></div>
+              <div class="memory-node" data-memory="leetcode" style="--x:52%;--y:79%;--node-color:var(--color-orange)"><strong>LeetCode</strong><small>knight · 1900+</small></div>
+              <div class="memory-node" data-memory="kronos" style="--x:5%;--y:68%;--node-color:var(--color-green)"><strong>Kronos &amp; AI</strong><small>onnx · mcp</small></div>
+              <div class="memory-node" data-memory="dynamic-club" style="--x:34%;--y:4%;--node-color:var(--color-yellow)"><strong>Dynamic Club</strong><small>co-founder · 150+</small></div>
+            </div>
+          </section>
+
+          <section class="attention-heads">
+            <h2>Live attention heads</h2>
+            <div class="head-grid">
+              <span data-head="0"><i></i><b>H₁</b><small>systems</small></span>
+              <span data-head="1"><i></i><b>H₂</b><small>people</small></span>
+              <span data-head="2"><i></i><b>H₃</b><small>ideas</small></span>
+              <span data-head="3"><i></i><b>H₄</b><small>impact</small></span>
+            </div>
+          </section>
+
+          <section class="expert-router">
+            <h2>Mixture of experts</h2>
+            <div class="expert" data-expert="techie"><span>TECHIE</span><i><b></b></i><strong>0.00</strong></div>
+            <div class="expert" data-expert="competitor"><span>COMPETITOR</span><i><b></b></i><strong>0.00</strong></div>
+            <div class="expert" data-expert="builder"><span>BUILDER</span><i><b></b></i><strong>0.00</strong></div>
+            <div class="expert" data-expert="mentor"><span>MENTOR</span><i><b></b></i><strong>0.00</strong></div>
+          </section>
+
+          <section class="logit-panel">
+            <h2>Candidate output</h2>
+            <div><span>builder</span><strong data-logit="builder"> - </strong></div>
+            <div><span>competitor</span><strong data-logit="competitor"> - </strong></div>
+            <div><span>mentor</span><strong data-logit="mentor"> - </strong></div>
+            <div><span>explorer</span><strong data-logit="explorer"> - </strong></div>
+          </section>
+        </aside>
+      </section>
+
+      <section class="final-output" aria-live="polite" aria-label="Inference result">
+        <div class="final-mark" aria-hidden="true"><span>K</span><span>G</span><i></i></div>
+        <div class="final-copy">
+          <p><span>Inference complete</span><i></i><span>Multi-context identity</span></p>
+          <h2>One token was<br><em>never enough.</em></h2>
+          <ul aria-label="Kushal's roles">
+            <li>Builder</li><li>Competitor</li><li>Mentor</li><li>Explorer</li>
+          </ul>
+          <span>Identity resolved across many contexts.</span>
+          <span class="final-continue">Click or scroll anywhere to continue</span>
+        </div>
+      </section>
+
+      <footer class="loader-footer">
+        <span>LOCAL THREE.JS / HTML / CSS / JS <i>·</i> ZERO NETWORK DEPENDENCIES</span>
+        <a class="loader-skip" href="landing.html">Enter Portfolio →</a>
+      </footer>
+
+      <div class="transition-veil" aria-hidden="true"><span>KG</span></div>
+    </main>
+  </body>
+</html>

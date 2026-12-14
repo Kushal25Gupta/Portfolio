@@ -1,0 +1,8 @@
+# Exclude non-web files and root-level personal PDFs (keeps assets/resume/Kushal_Gupta_Resume.pdf)
+.git
+.gitignore
+/*.pdf
+Dockerfile
+docker-compose.yml
+.dockerignore
+README.md

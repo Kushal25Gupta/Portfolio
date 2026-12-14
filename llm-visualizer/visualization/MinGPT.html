@@ -1,0 +1,318 @@
+<!DOCTYPE html>
+<html lang="en" data-theme="dark">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>MinGPT with Attention | LLM Improvement Visualizer</title>
+<style>
+:root{--bg:#15110c;--bg2:#1d1710;--bg3:#271f15;--bg4:#3b3021;--fg:#f0e5cf;--fg2:#bcad90;--fg3:#766a56;--accent:#c9a75d;--cyan:#84acc9;--green:#8fb87c;--orange:#d3a35c;--purple:#b79ccb;--red:#cf8571;--pink:#cf90b1;--font-serif:Georgia,"Times New Roman",serif;--font-mono:"SFMono-Regular",Consolas,monospace}
+*{box-sizing:border-box;margin:0;padding:0}
+html,body{height:100%;overflow:hidden;background:var(--bg);color:var(--fg);font-family:var(--font-serif)}
+#app{display:grid;grid-template-rows:auto 1fr;height:100vh}
+#controls{display:flex;align-items:center;flex-wrap:wrap;gap:10px;padding:9px 16px;border-bottom:1px solid var(--bg4);background:var(--bg2);z-index:10}
+.nav-back{display:inline-flex;align-items:center;justify-content:center;width:28px;height:28px;border:1px solid var(--bg4);border-radius:7px;background:var(--bg3);color:var(--fg2);text-decoration:none}
+.path-stub{font:11px var(--font-mono);color:var(--fg3);white-space:nowrap}.path-stub b{color:var(--accent)}
+.sep{width:1px;height:22px;background:var(--bg4)}
+.title-area{display:flex;align-items:center;gap:8px;padding-right:12px;border-right:1px solid var(--bg4)}
+.title-area h1{font-size:16px;font-weight:600;white-space:nowrap}.title-area span{font-size:12px;color:var(--fg2);font-style:italic;white-space:nowrap}
+.group{display:flex;align-items:center;gap:6px}.group label{font:11px var(--font-mono);color:var(--fg2);white-space:nowrap}
+input[type=number]{width:64px;padding:4px 6px;border:1px solid var(--bg4);border-radius:6px;background:var(--bg3);color:var(--fg);font:12px var(--font-mono);text-align:center}
+input[type=range]{width:100px;accent-color:var(--accent)}
+.badge{padding:2px 7px;border:1px solid var(--bg4);border-radius:9px;color:var(--fg2);font:10px var(--font-mono);white-space:nowrap}
+.info{display:inline-flex;align-items:center;justify-content:center;width:13px;height:13px;border:1px solid var(--fg3);border-radius:50%;color:var(--fg2);font:italic 700 9px Georgia;position:relative;cursor:help}
+.info:hover::after{content:attr(data-tip);position:absolute;top:22px;left:50%;transform:translateX(-50%);width:230px;padding:8px 10px;border:1px solid var(--bg4);border-radius:7px;background:var(--bg3);color:var(--fg);font:12px/1.5 var(--font-serif);white-space:normal;z-index:50}
+#panels{--cw:42%;--rh:58%;display:grid;grid-template-columns:var(--cw) 6px 1fr;grid-template-rows:var(--rh) 6px 1fr;min-height:0;overflow:hidden}
+#code-panel{grid-column:1;grid-row:1;min-width:0;overflow:auto;background:#12100b;border-right:1px solid var(--bg4);font:12px/1.55 var(--font-mono)}
+#diagram-area{grid-column:3;grid-row:1;position:relative;overflow:auto;background:radial-gradient(circle at center,rgba(201,167,93,.035),transparent 60%)}
+#var-inspector{grid-column:1;grid-row:3;min-width:0;overflow:auto;border-right:1px solid var(--bg4);background:var(--bg2)}
+#detail-card{grid-column:3;grid-row:3;min-width:0;overflow:auto;background:var(--bg2)}
+.gutter{background:var(--bg4)}.gv{cursor:col-resize}.gh{cursor:row-resize}.gx{cursor:move}
+#gv-top{grid-column:2;grid-row:1}#gh-left{grid-column:1;grid-row:2}#gh-right{grid-column:3;grid-row:2}#gv-bot{grid-column:2;grid-row:3}.gx{grid-column:2;grid-row:2}
+.code-line{display:flex;min-height:19px;padding-right:12px;white-space:pre;color:#e5dbc6}.code-line:hover{background:rgba(201,167,93,.05)}.code-line.mapped{cursor:pointer}.code-line.active{background:rgba(201,167,93,.12);box-shadow:inset 3px 0 var(--accent)}
+.line-no{flex:none;width:38px;margin-right:12px;color:#625744;text-align:right;user-select:none}.kw{color:#cf8571}.num{color:#d3a35c}.str{color:#8fb87c}.cmt{color:#766a56;font-style:italic}
+.keyblock{margin:6px 0;border-left:2px solid rgba(201,167,93,.55);background:rgba(201,167,93,.025)}.keyblock-label{padding:4px 9px;color:var(--accent);font:700 9px var(--font-mono);letter-spacing:.08em}
+#legend{position:sticky;top:8px;left:8px;display:flex;flex-wrap:wrap;gap:7px;width:max-content;max-width:calc(100% - 16px);padding:5px 8px;border:1px solid var(--bg4);border-radius:7px;background:rgba(29,23,16,.9);z-index:2}
+.leg-item{display:flex;align-items:center;gap:4px;color:var(--fg2);font:9px var(--font-mono)}.leg-dot{width:7px;height:7px;border-radius:50%}
+#diagram-svg{display:block;margin:0 auto;overflow:visible}.node-group{cursor:pointer}.node-group.active .node-rect{stroke:var(--accent)!important;stroke-width:3!important;filter:drop-shadow(0 0 7px rgba(201,167,93,.55))}
+.detail-header,.var-header{position:sticky;top:0;display:flex;align-items:center;gap:8px;padding:9px 14px;border-bottom:1px solid var(--bg4);background:var(--bg2);z-index:2}.detail-header .dot{width:10px;height:10px;border-radius:50%}.detail-header h2{flex:1;font-size:14px}.line-ref,.line-badge{color:var(--fg3);font:10px var(--font-mono)}
+.detail-body{display:flex;flex-direction:column;gap:13px;padding:12px 14px}.detail-top{display:flex;flex-wrap:wrap;gap:14px 22px}.detail-section{flex:1 1 220px;min-width:0}.detail-section h3{margin-bottom:5px;color:var(--fg2);font-size:10px;letter-spacing:.08em;text-transform:uppercase}.detail-section p{font-size:13px;line-height:1.52}
+.val{display:inline-block;margin:2px 0;padding:3px 7px;border-radius:4px;background:var(--bg3);font:11px var(--font-mono)}.val.in{border-left:3px solid var(--cyan)}.val.out{border-left:3px solid var(--green)}
+.paper-ref{padding:8px 10px;border-left:3px solid var(--accent);border-radius:6px;background:var(--bg3)}.paper-ref a{color:var(--accent);text-decoration:none}.paper-ref .pa{color:var(--fg2);font-size:11px}.paper-ref .pi{margin-top:4px;font-size:12px;line-height:1.5}
+.var-header h2{color:var(--fg2);font-size:12px}.var-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(250px,1fr));gap:8px;padding:9px 14px}.var-item{padding:8px 10px;border-left:3px solid var(--accent);border-radius:6px;background:var(--bg3)}.var-name{color:var(--cyan);font:600 12px var(--font-mono)}.var-shape{color:var(--green);font:11px var(--font-mono)}.var-desc{margin-top:3px;color:var(--fg2);font-size:12px}.var-empty{padding:12px 14px;color:var(--fg3);font-size:12px;font-style:italic}
+@media(max-width:640px){.title-area span{display:none}}
+</style>
+
+<link rel="stylesheet" href="release.css?v=5625caebc846" data-release="first">
+<link rel="stylesheet" href="../../assets/css/site-nav.css?v=kg3" data-release="site-navigation">
+<meta name="theme-color" content="#17130d">
+<meta name="color-scheme" content="dark">
+<link rel="icon" href="../../assets/images/favicon.svg?v=5f388125cd4e" type="image/svg+xml">
+<meta name="description" content="A minimal decoder-only Transformer with plain causal attention, learned position lookup, residual blocks, and next-token prediction.">
+<meta name="robots" content="index,follow,max-image-preview:large,max-snippet:-1,max-video-preview:-1">
+<meta name="author" content="Kushal Gupta">
+<link rel="canonical" href="https://kushal25gupta.github.io/Portfolio/llm-visualizer/visualization/MinGPT.html">
+<link rel="author" href="https://kushal25gupta.github.io/Portfolio/landing.html">
+<link rel="alternate" hreflang="en-IN" href="https://kushal25gupta.github.io/Portfolio/llm-visualizer/visualization/MinGPT.html">
+<link rel="alternate" hreflang="x-default" href="https://kushal25gupta.github.io/Portfolio/llm-visualizer/visualization/MinGPT.html">
+<meta property="og:type" content="article">
+<meta property="og:site_name" content="Kushal Gupta">
+<meta property="og:locale" content="en_IN">
+<meta property="og:url" content="https://kushal25gupta.github.io/Portfolio/llm-visualizer/visualization/MinGPT.html">
+<meta property="og:title" content="MinGPT with Attention | LLM Improvement Visualizer">
+<meta property="og:description" content="A minimal decoder-only Transformer with plain causal attention, learned position lookup, residual blocks, and next-token prediction.">
+<meta property="og:image" content="https://kushal25gupta.github.io/Portfolio/assets/images/social/kushal-gupta-og.png">
+<meta property="og:image:type" content="image/png">
+<meta property="og:image:width" content="1200">
+<meta property="og:image:height" content="630">
+<meta property="og:image:alt" content="Kushal Gupta  -  engineer, competitor, mentor, and builder">
+<meta name="twitter:card" content="summary_large_image">
+<meta name="twitter:title" content="MinGPT with Attention | LLM Improvement Visualizer">
+<meta name="twitter:description" content="A minimal decoder-only Transformer with plain causal attention, learned position lookup, residual blocks, and next-token prediction.">
+<meta name="twitter:image" content="https://kushal25gupta.github.io/Portfolio/assets/images/social/kushal-gupta-og.png">
+<meta name="twitter:image:alt" content="Kushal Gupta  -  engineer, competitor, mentor, and builder">
+<meta name="twitter:creator" content="@KushalG89668449">
+<meta property="article:author" content="https://kushal25gupta.github.io/Portfolio/landing.html">
+<meta property="article:modified_time" content="2026-12-13">
+<script type="application/ld+json" data-release="seo">{"@context":"https://schema.org","@graph":[{"@type":["TechArticle","LearningResource"],"@id":"https://kushal25gupta.github.io/Portfolio/llm-visualizer/visualization/MinGPT.html#lesson","url":"https://kushal25gupta.github.io/Portfolio/llm-visualizer/visualization/MinGPT.html","mainEntityOfPage":"https://kushal25gupta.github.io/Portfolio/llm-visualizer/visualization/MinGPT.html","headline":"MinGPT with Attention | LLM Improvement Visualizer","name":"MinGPT with Attention","description":"A minimal decoder-only Transformer with plain causal attention, learned position lookup, residual blocks, and next-token prediction.","abstract":"A minimal decoder-only Transformer with plain causal attention, learned position lookup, residual blocks, and next-token prediction.","dateModified":"2026-12-13","image":{"@type":"ImageObject","url":"https://kushal25gupta.github.io/Portfolio/assets/images/social/kushal-gupta-og.png","width":1200,"height":630},"author":{"@id":"https://kushal25gupta.github.io/Portfolio/landing.html#person"},"publisher":{"@id":"https://kushal25gupta.github.io/Portfolio/landing.html#person"},"isPartOf":{"@id":"https://kushal25gupta.github.io/Portfolio/#website"},"isAccessibleForFree":true,"inLanguage":"en-IN","learningResourceType":"Interactive visualization","educationalUse":"Instruction","educationalLevel":"Intermediate","interactivityType":"active","encodingFormat":"text/html","teaches":"MinGPT with Attention","keywords":["foundation","complete flow"],"audience":{"@type":"EducationalAudience","educationalRole":"student","audienceType":"Machine learning practitioners and students"},"about":[{"@type":"Thing","name":"foundation"},{"@type":"Thing","name":"complete flow"}],"citation":{"@type":"ScholarlyArticle","name":"Attention Is All You Need · Vaswani et al.","url":"https://arxiv.org/abs/1706.03762"},"isBasedOn":{"@type":"ScholarlyArticle","name":"Attention Is All You Need · Vaswani et al.","url":"https://arxiv.org/abs/1706.03762"},"hasPart":{"@type":"SoftwareSourceCode","name":"MinGPT with Attention PyTorch reference implementation","description":"Readable PyTorch code displayed alongside the interactive diagram.","programmingLanguage":"Python","codeSampleType":"full"}},{"@type":"BreadcrumbList","@id":"https://kushal25gupta.github.io/Portfolio/llm-visualizer/visualization/MinGPT.html#breadcrumb","itemListElement":[{"@type":"ListItem","position":1,"name":"Kushal Gupta","item":"https://kushal25gupta.github.io/Portfolio/landing.html"},{"@type":"ListItem","position":2,"name":"LLM Improvement Visualizer","item":"https://kushal25gupta.github.io/Portfolio/llm-visualizer/"},{"@type":"ListItem","position":3,"name":"MinGPT with Attention","item":"https://kushal25gupta.github.io/Portfolio/llm-visualizer/visualization/MinGPT.html"}]},{"@type":"Person","@id":"https://kushal25gupta.github.io/Portfolio/landing.html#person","name":"Kushal Gupta","url":"https://kushal25gupta.github.io/Portfolio/landing.html","description":"Software engineer, full-stack & cloud builder, competitive programmer, and mentor working on data-governance platforms, cloud infrastructure, and applied AI.","jobTitle":["Software Engineer","Full-Stack & Cloud Engineer","Builder"],"sameAs":["https://linkedin.com/in/kushal25gupta","https://leetcode.com/u/Kushal25Gupta/","https://www.codechef.com/users/kushal25gupta","https://github.com/Kushal25Gupta"]},{"@type":"WebSite","@id":"https://kushal25gupta.github.io/Portfolio/#website","url":"https://kushal25gupta.github.io/Portfolio/","name":"Kushal Gupta","alternateName":"kushal25gupta.github.io","publisher":{"@id":"https://kushal25gupta.github.io/Portfolio/landing.html#person"},"inLanguage":"en-IN"}]}</script>
+</head>
+<body class="release-visualizer-page">
+<a class="release-skip-link" href="#app">Skip to visualization</a>
+<header class="global-nav" aria-label="Primary navigation">
+  <a class="global-wordmark" href="../../landing.html#meet" aria-label="Kushal Gupta home">
+    <span class="global-wordmark__mark">KG</span>
+    <span class="global-wordmark__copy"><strong>Kushal Gupta</strong><small>Builder · Competitor · Mentor</small></span>
+  </a>
+
+  <nav class="global-nav__links" aria-label="Main links">
+    <a href="../../landing.html#meet">About</a><a href="../../landing.html#projects">Projects</a>
+    <details class="global-explorations">
+      <summary>Explorations<span class="global-explorations__chevron" aria-hidden="true"></span></summary>
+      <div class="global-explorations__menu">
+        <a href="../../llm-visualizer/index.html" aria-current="page">
+          <svg class="global-ffnn-icon" viewBox="0 0 48 32" aria-hidden="true"><path d="M8 8 24 6m-16 2 16 20M8 24 24 6M8 24l16 4M24 6l16 6M24 6l16 14M24 28l16-16m-16 16 16-8"/><circle cx="8" cy="8" r="3"/><circle cx="8" cy="24" r="3"/><circle cx="24" cy="6" r="3"/><circle cx="24" cy="28" r="3"/><circle cx="40" cy="12" r="3"/><circle cx="40" cy="20" r="3"/></svg>
+          <span><strong>LLM Improvement Visualizer</strong><small>See transformer internals in motion</small></span>
+        </a>
+        <a href="../../llm-inference-visualizer/index.html">
+          <svg class="global-inference-icon" viewBox="0 0 48 32" width="45" height="32" style="color:var(--global-brand);overflow:visible" aria-hidden="true"><g fill="currentColor"><circle class="inference-token" cx="3.5" cy="11" r="1.8"/><circle class="inference-token" cx="8.5" cy="16" r="1.8"/><circle class="inference-token" cx="3.5" cy="21" r="1.8"/></g><g fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round"><path class="inference-flow" stroke-width="1.25" d="M10.5 16h4m-2-2 2 2-2 2"/><rect class="inference-frame" stroke-width="1.5" x="16" y="4" width="18" height="24" rx="5"/><path class="inference-layer" stroke-width="1.7" d="M21 10h8m-8 6h8m-8 6h8"/><path class="inference-flow" stroke-width="1.25" d="M34 16h10m-3.5-3.5L44 16l-3.5 3.5"/></g></svg>
+          <span><strong>LLM Inference Visualizer</strong><small>Follow one request through the serving stack</small></span>
+        </a>
+      </div>
+    </details>
+    <a class="global-hire-btn" href="../../hire-me/index.html">Hire Me</a>
+  </nav>
+
+  <div class="global-nav__actions" aria-label="External profiles and actions">
+    <a class="global-youtube" href="https://github.com/Kushal25Gupta" target="_blank" rel="me noopener noreferrer" aria-label="GitHub"><img class="global-brand-icon" src="../../assets/images/social-icons/github.svg" alt="" width="20" height="20"><strong>GitHub</strong></a>
+    <a class="global-nav__icon" href="https://linkedin.com/in/kushal25gupta" target="_blank" rel="me noopener noreferrer" aria-label="LinkedIn"><img class="global-brand-icon" src="../../assets/images/social-icons/linkedin.svg?v=8d3b22107307" alt="" width="20" height="20"></a>
+    <a class="global-nav__icon" href="https://leetcode.com/u/Kushal25Gupta/" target="_blank" rel="me noopener noreferrer" aria-label="LeetCode"><img class="global-brand-icon" src="../../assets/images/social-icons/leetcode.svg" alt="" width="20" height="20"></a>
+    <a class="global-nav__icon" href="https://www.codechef.com/users/kushal25gupta" target="_blank" rel="me noopener noreferrer" aria-label="CodeChef"><img class="global-brand-icon" src="../../assets/images/social-icons/codechef.svg" alt="" width="20" height="20"></a>
+    <a class="global-nav__icon global-replay" href="../../index.html?replay=1" aria-label="Replay KushalGPT introduction"><span aria-hidden="true">↻</span></a>
+  </div>
+
+  <details class="global-mobile-menu">
+    <summary aria-label="Open navigation"><span>Menu</span><span class="global-mobile-menu__icon" aria-hidden="true"><i></i><i></i></span></summary>
+    <nav aria-label="Mobile navigation">
+      <a href="../../landing.html#meet">About</a><a href="../../landing.html#projects">Projects</a>
+      <span class="global-mobile-menu__label">Explorations</span>
+      <a href="../../llm-visualizer/index.html" aria-current="page">LLM Improvement Visualizer</a>
+      <a href="../../llm-inference-visualizer/index.html">LLM Inference Visualizer</a>
+      <a href="../../hire-me/index.html">Hire Me</a><a href="../../assets/resume/Kushal_Gupta_Resume.pdf" target="_blank" rel="noopener noreferrer">View Resume ↗</a>
+      <span class="global-mobile-menu__label">Connect</span>
+      <div class="global-mobile-menu__socials" aria-label="Social profiles">
+        <a href="https://github.com/Kushal25Gupta" target="_blank" rel="me noopener noreferrer" aria-label="GitHub"><img class="global-brand-icon" src="../../assets/images/social-icons/github.svg" alt="" width="20" height="20"></a>
+        <a href="https://linkedin.com/in/kushal25gupta" target="_blank" rel="me noopener noreferrer" aria-label="LinkedIn"><img class="global-brand-icon" src="../../assets/images/social-icons/linkedin.svg?v=8d3b22107307" alt="" width="20" height="20"></a>
+        <a href="https://leetcode.com/u/Kushal25Gupta/" target="_blank" rel="me noopener noreferrer" aria-label="LeetCode"><img class="global-brand-icon" src="../../assets/images/social-icons/leetcode.svg" alt="" width="20" height="20"></a>
+        <a href="https://www.codechef.com/users/kushal25gupta" target="_blank" rel="me noopener noreferrer" aria-label="CodeChef"><img class="global-brand-icon" src="../../assets/images/social-icons/codechef.svg" alt="" width="20" height="20"></a>
+      </div>
+    </nav>
+  </details>
+</header>
+<main id="app" tabindex="-1">
+  <div id="controls">
+    <a class="nav-back" href="../index.html" title="All visualizations">←</a>
+    <span class="path-stub">visualization / <b>MinGPT with Attention</b></span>
+    <div class="sep"></div>
+    <div class="title-area"><h1>MinGPT with Attention</h1><span>plain causal transformer</span></div>
+    <span class="badge">FOUNDATION</span>
+    <div class="sep"></div>
+    <div class="group"><label>n_embd</label><input type="number" id="p-nembd" value="128" min="32" max="512" step="32"></div>
+    <div class="group"><label>n_head</label><input type="number" id="p-nhead" value="4" min="1" max="16"></div>
+    <div class="group"><label>n_layer</label><input type="number" id="p-nlayer" value="4" min="1" max="12"></div>
+    <div class="group"><label>seq_len</label><span class="info" data-tip="Number of token positions processed together. Standard attention compares every position with every earlier position.">i</span><input type="range" id="p-seq" value="8" min="2" max="32"><span class="badge" id="b-seq">T=8</span></div>
+  </div>
+  <div id="panels">
+    <div id="code-panel"></div><div class="gutter gv" id="gv-top"></div>
+    <div id="diagram-area"><div id="legend"></div></div>
+    <div class="gutter gh" id="gh-left"></div><div class="gutter gx"></div><div class="gutter gh" id="gh-right"></div>
+    <div id="var-inspector"><div class="var-header"><h2>🔍 Variable Inspector</h2><span class="line-badge" id="var-line-badge">click a mapped line</span></div><div id="var-body"><div class="var-empty">Select a block or mapped code line.</div></div></div>
+    <div class="gutter gv" id="gv-bot"></div><div id="detail-card"></div>
+  </div>
+</main>
+<details class="release-lesson-context"><summary>About this lesson</summary><section aria-labelledby="release-lesson-context-title"><span class="release-context-kicker">Quick answer</span><h2 id="release-lesson-context-title">What MinGPT with Attention explains</h2><p>A minimal decoder-only Transformer with plain causal attention, learned position lookup, residual blocks, and next-token prediction.</p><h3>Key concepts</h3><ul><li>foundation</li><li>complete flow</li></ul><h3>Primary research</h3><p><cite><a href="https://arxiv.org/abs/1706.03762" target="_blank" rel="noopener noreferrer">Attention Is All You Need · Vaswani et al.</a></cite></p></section></details>
+<script>
+const SRC=`import math
+import torch
+import torch.nn as nn
+from torch.nn import functional as F
+
+class GPTConfig:
+    vocab_size = 50257
+    block_size = 256
+    n_layer = 4
+    n_head = 4
+    n_embd = 128
+    dropout = 0.1
+
+class NewGELU(nn.Module):
+    def forward(self, x):
+        return 0.5 * x * (1.0 + torch.tanh(
+            math.sqrt(2.0 / math.pi) * (x + 0.044715 * x**3)))
+
+class CausalSelfAttention(nn.Module):
+    def __init__(self, config):
+        super().__init__()
+        self.n_head = config.n_head
+        self.c_attn = nn.Linear(config.n_embd, 3 * config.n_embd)
+        self.c_proj = nn.Linear(config.n_embd, config.n_embd)
+        self.dropout = nn.Dropout(config.dropout)
+        mask = torch.tril(torch.ones(config.block_size, config.block_size))
+        self.register_buffer("causal_mask", mask.view(1, 1, config.block_size, config.block_size))
+
+    def forward(self, x):
+        B, T, C = x.size()
+        q, k, v = self.c_attn(x).split(C, dim=2)
+        q = q.view(B, T, self.n_head, C // self.n_head).transpose(1, 2)
+        k = k.view(B, T, self.n_head, C // self.n_head).transpose(1, 2)
+        v = v.view(B, T, self.n_head, C // self.n_head).transpose(1, 2)
+        scores = (q @ k.transpose(-2, -1)) / math.sqrt(k.size(-1))
+        scores = scores.masked_fill(self.causal_mask[:, :, :T, :T] == 0, float("-inf"))
+        attn = self.dropout(F.softmax(scores, dim=-1))
+        y = attn @ v
+        y = y.transpose(1, 2).contiguous().view(B, T, C)
+        return self.dropout(self.c_proj(y))
+
+class Block(nn.Module):
+    def __init__(self, config):
+        super().__init__()
+        self.ln_1 = nn.LayerNorm(config.n_embd)
+        self.attn = CausalSelfAttention(config)
+        self.ln_2 = nn.LayerNorm(config.n_embd)
+        self.mlp = nn.Sequential(
+            nn.Linear(config.n_embd, 4 * config.n_embd),
+            NewGELU(),
+            nn.Linear(4 * config.n_embd, config.n_embd),
+            nn.Dropout(config.dropout))
+
+    def forward(self, x):
+        x = x + self.attn(self.ln_1(x))
+        x = x + self.mlp(self.ln_2(x))
+        return x
+
+class GPT(nn.Module):
+    def __init__(self, config):
+        super().__init__()
+        self.block_size = config.block_size
+        self.wte = nn.Embedding(config.vocab_size, config.n_embd)
+        self.wpe = nn.Embedding(config.block_size, config.n_embd)
+        self.drop = nn.Dropout(config.dropout)
+        self.h = nn.ModuleList([Block(config) for _ in range(config.n_layer)])
+        self.ln_f = nn.LayerNorm(config.n_embd)
+        self.lm_head = nn.Linear(config.n_embd, config.vocab_size, bias=False)
+
+    def forward(self, idx):
+        B, T = idx.size()
+        pos = torch.arange(0, T, device=idx.device)
+        x = self.drop(self.wte(idx) + self.wpe(pos))
+        for block in self.h:
+            x = block(x)
+        x = self.ln_f(x)
+        return self.lm_head(x)
+
+    @torch.no_grad()
+    def generate(self, idx, max_new_tokens):
+        for _ in range(max_new_tokens):
+            idx_cond = idx[:, -self.block_size:]
+            logits = self(idx_cond)[:, -1, :]
+            probs = F.softmax(logits, dim=-1)
+            idx_next = torch.argmax(probs, dim=-1, keepdim=True)
+            idx = torch.cat((idx, idx_next), dim=1)
+        return idx`;
+const P={attention:{t:'Attention Is All You Need',a:'Vaswani et al., 2017',u:'https://arxiv.org/abs/1706.03762',i:'Introduced scaled dot-product attention and the Transformer architecture.'},gpt:{t:'Language Models are Unsupervised Multitask Learners',a:'Radford et al., 2019',u:'https://cdn.openai.com/better-language-models/language_models_are_unsupervised_multitask_learners.pdf',i:'GPT-2 applies a decoder-only Transformer to next-token prediction.'},norm:{t:'Layer Normalization',a:'Ba, Kiros and Hinton, 2016',u:'https://arxiv.org/abs/1607.06450',i:'Normalizes each token feature vector before the sublayer.'},gelu:{t:'Gaussian Error Linear Units',a:'Hendrycks and Gimpel, 2016',u:'https://arxiv.org/abs/1606.08415',i:'Defines the smooth activation used in the GPT feed-forward path.'}};
+const S={n_embd:128,n_head:4,n_layer:4,seq_len:8,batch:1,vocab:50257};
+let allNodes=[],diagramNodes=[],lineMap={},lineVarMap={},selectedId=null,activeLine=null,diagramParents={},diagramNext={};
+const $=id=>document.getElementById(id),lineOf=text=>{const index=SRC.indexOf(text);return index<0?null:SRC.slice(0,index).split('\n').length},L=(...texts)=>texts.map(lineOf).filter(Number.isInteger);
+const COLORS={io:'#84acc9',norm:'#b79ccb',attention:'#8fb87c',residual:'#6f6450',mlp:'#d3a35c',output:'#cf8571'},BGS={io:'rgba(132,172,201,.10)',norm:'rgba(183,156,203,.10)',attention:'rgba(143,184,124,.10)',residual:'rgba(111,100,80,.08)',mlp:'rgba(211,163,92,.10)',output:'rgba(207,133,113,.09)'};
+const defs=[
+  ['input','Input Token IDs','io','B, T = idx.size()','A batch of integer vocabulary IDs enters the model.','The model begins with token indices rather than words.','gpt'],
+  ['tok','Token Embedding','io','self.wte(idx)','Look up one learned vector for each token ID.','Turn token identities into model-width vectors.','gpt'],
+  ['pos','Learned Position Lookup','io','self.wpe(pos)','Look up a simple learned vector for each sequence position.','Add order information without RoPE or sinusoidal features.','gpt'],
+  ['embadd','Add Embeddings','residual','self.wte(idx) + self.wpe(pos)','Add token and position vectors element by element.','Combine what the token is with where it appears.','gpt'],
+  ['drop','Embedding Dropout','residual','x = self.drop','Apply dropout to the combined input during training.','Regularize the initial residual stream.','gpt'],
+  ['ln1','LayerNorm 1','norm','self.ln_1(x)','Normalize each token before attention.','Prepare stable features for attention.','norm'],
+  ['qkv','Q/K/V Projection','attention','q, k, v = self.c_attn','Create query, key, and value views of every token.','Queries ask, keys match, and values carry information.','attention'],
+  ['reshape','Split into Heads','attention','q = q.view','Expose the attention-head axis.','Let multiple heads compare tokens in parallel.','attention'],
+  ['scores','Scaled Attention Scores','attention','scores = (q @ k.transpose','Multiply queries by transposed keys and scale the result.','Measure how strongly every query matches every key.','attention'],
+  ['mask','Causal Mask','attention','scores = scores.masked_fill','Hide future positions from every query.','Preserve next-token causality.','attention'],
+  ['softmax','Softmax','norm','F.softmax(scores','Normalize each score row into attention weights.','Turn similarities into weights that sum to one.','attention'],
+  ['av','Attention × Values','attention','y = attn @ v','Use attention weights to mix value vectors.','Gather context from allowed earlier tokens.','attention'],
+  ['merge','Merge Heads + Project','attention','self.c_proj(y)','Join the heads and project back to model width.','Return one attention result per token.','attention'],
+  ['resid1','Attention Residual Add','residual','x = x + self.attn','Add the attention result to the unchanged residual path.','Preserve information while adding context.','gpt'],
+  ['ln2','LayerNorm 2','norm','self.ln_2(x)','Normalize before the feed-forward network.','Prepare each token for independent feature processing.','norm'],
+  ['mlpup','MLP Expand','mlp','nn.Linear(config.n_embd, 4 * config.n_embd)','Expand every token to four times model width.','Create a wider feature space.','gpt'],
+  ['gelu','GELU','mlp','NewGELU()','Apply a smooth nonlinearity to expanded features.','Gate features with the GPT activation.','gelu'],
+  ['mlpdown','MLP Compress','mlp','nn.Linear(4 * config.n_embd, config.n_embd)','Project the features back to model width.','Return the feed-forward result to the residual stream.','gpt'],
+  ['resid2','MLP Residual Add','residual','x = x + self.mlp','Add the MLP result to the residual path.','Finish one Transformer block.','gpt'],
+  ['lnf','Final LayerNorm','norm','x = self.ln_f(x)','Normalize after all Transformer blocks.','Prepare final features for prediction.','norm'],
+  ['head','Vocabulary Logits','output','return self.lm_head(x)','Project each token vector to one score per vocabulary item.','Score every possible next token.','gpt'],
+  ['argmax','Softmax + Argmax','output','idx_next = torch.argmax','Convert the last logits to probabilities and choose the largest.','Select the next token in this minimal greedy decoder.','gpt']
+];
+function readCfg(){S.n_embd=+$('p-nembd').value;S.n_head=+$('p-nhead').value;S.n_layer=+$('p-nlayer').value;S.seq_len=+$('p-seq').value;$('b-seq').textContent='T='+S.seq_len}
+function shapeFor(id){const B=S.batch,T=S.seq_len,E=S.n_embd,H=S.n_head,d=Math.max(1,Math.floor(E/H)),V=S.vocab;if(id==='input')return`(${B}, ${T})`;if(id==='reshape'||['scores','mask','softmax'].includes(id))return id==='reshape'?`(${B}, ${H}, ${T}, ${d})`:`(${B}, ${H}, ${T}, ${T})`;if(id==='argmax')return`(${B}, 1)`;if(id==='head')return`(${B}, ${T}, ${V})`;if(id==='mlpup'||id==='gelu')return`(${B}, ${T}, ${4*E})`;return`(${B}, ${T}, ${E})`}
+function buildNodes(){allNodes=defs.map((item,index)=>({id:item[0],name:item[1],cat:item[2],find:[item[3]],lines:L(item[3]),desc:item[4],tip:item[5],paper:item[6],plug:false,in:index?shapeFor(defs[index-1][0]):'',out:shapeFor(item[0])}));lineMap={};allNodes.forEach(node=>node.lines.forEach(line=>(lineMap[line]??=[]).push(node.id)));const variables=[['idx',shapeFor('input'),'Input token IDs','B, T = idx.size()'],['x',shapeFor('drop'),'Residual-stream activations','x = self.drop'],['q, k, v',shapeFor('reshape'),'Per-head query, key, and value tensors','q = q.view'],['scores',shapeFor('scores'),'Causal attention score matrix','scores = (q @ k.transpose'],['attn',shapeFor('softmax'),'Normalized attention weights','F.softmax(scores'],['logits',shapeFor('head'),'Vocabulary scores','logits = self(idx_cond)']];lineVarMap={};variables.forEach(v=>{const record={name:v[0],shape:v[1],desc:v[2],find:[v[3]],lines:L(v[3])};record.lines.forEach(line=>(lineVarMap[line]??=[]).push(record))})}
+function esc(value){return String(value).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;')}
+function highlightPy(line){const cut=line.indexOf('#'),code=cut<0?line:line.slice(0,cut),comment=cut<0?'':line.slice(cut),keywords=new Set(['class','def','return','import','from','as','for','in','if','else','None','True','False','with']);let out='',i=0;while(i<code.length){if(/[A-Za-z_]/.test(code[i])){let j=i+1;while(j<code.length&&/[A-Za-z0-9_]/.test(code[j]))j++;const word=code.slice(i,j);out+=keywords.has(word)?'<span class="kw">'+word+'</span>':esc(word);i=j}else if(code[i]==='"'||code[i]==="'"){const quote=code[i];let j=i+1;while(j<code.length&&code[j]!==quote)j++;j=Math.min(j+1,code.length);out+='<span class="str">'+esc(code.slice(i,j))+'</span>';i=j}else if(/[0-9]/.test(code[i])){let j=i+1;while(j<code.length&&/[0-9.]/.test(code[j]))j++;out+='<span class="num">'+code.slice(i,j)+'</span>';i=j}else{out+=esc(code[i]);i++}}return out+(comment?'<span class="cmt">'+esc(comment)+'</span>':'')}
+function renderCode(){const lines=SRC.split('\n'),from=lineOf('class CausalSelfAttention'),to=lineOf('return self.dropout(self.c_proj(y))');let html='';lines.forEach((line,index)=>{const number=index+1;if(number===from)html+='<div class="keyblock"><div class="keyblock-label">STANDARD CAUSAL SELF-ATTENTION</div>';const mapped=lineMap[number]||lineVarMap[number];html+='<div class="code-line'+(mapped?' mapped':'')+'" data-line="'+number+'"><span class="line-no">'+number+'</span>'+(highlightPy(line)||' ')+'</div>';if(number===to)html+='</div>'});$('code-panel').innerHTML=html;document.querySelectorAll('.code-line').forEach(line=>line.onclick=()=>{const number=+line.dataset.line;if(activeLine)activeLine.classList.remove('active');line.classList.add('active');activeLine=line;if(lineMap[number])selectNode(lineMap[number][0]);renderVar(number)})}
+function renderLegend(){$('legend').innerHTML=[['io','Input'],['attention','Attention'],['norm','Norm'],['mlp','MLP'],['residual','Residual'],['output','Output']].map(item=>'<div class="leg-item"><span class="leg-dot" style="background:'+COLORS[item[0]]+'"></span>'+item[1]+'</div>').join('')}
+const NS='http://www.w3.org/2000/svg',NW=252,NH=64,GAP=15,CX=176,se=(tag,attrs={})=>{const element=document.createElementNS(NS,tag);Object.entries(attrs).forEach(entry=>element.setAttribute(entry[0],entry[1]));return element};
+function renderDiagram(){
+  const old=$('diagram-svg');if(old)old.remove();
+  const svg=se('svg',{id:'diagram-svg'});$('diagram-area').appendChild(svg);
+  diagramNodes=allNodes.map(node=>({...node}));
+  const positionNode=diagramNodes.find(node=>node.id==='pos');
+  let y=48;
+  [...diagramNodes].reverse().forEach(node=>{
+    if(node===positionNode)return;
+    node.h=NH;node.w=NW;node.cx=CX;node.x=CX-NW/2;node.y=y;
+    if(node.id==='tok'&&positionNode){positionNode.h=NH;positionNode.w=218;positionNode.cx=CX+NW/2+34+positionNode.w/2;positionNode.x=positionNode.cx-positionNode.w/2;positionNode.y=y;}
+    y+=NH+GAP;
+  });
+  const width=positionNode?Math.max(520,positionNode.x+positionNode.w+90):520;
+  svg.setAttribute('viewBox','0 0 '+width+' '+(y+24));svg.setAttribute('width',String(width));svg.setAttribute('height',String(y+24));svg.style.maxWidth=width+'px';
+  const defsEl=se('defs'),marker=se('marker',{id:'arrow',viewBox:'0 0 10 10',refX:9,refY:5,markerWidth:6,markerHeight:6,orient:'auto'});
+  marker.appendChild(se('path',{d:'M0 0L10 5L0 10z',fill:'#8a7d66'}));defsEl.appendChild(marker);svg.appendChild(defsEl);
+  const mainNodes=diagramNodes.filter(node=>node!==positionNode);
+  const flow=mainNodes.slice(0,-1).map((node,index)=>[node,mainNodes[index+1]]);
+  if(positionNode){const add=diagramNodes.find(node=>node.id==='embadd');if(add)flow.push([positionNode,add]);}
+  diagramParents={};diagramNext={};
+  flow.forEach(([current,next])=>{
+    if(!diagramParents[next.id])diagramParents[next.id]=current.id;if(!diagramNext[current.id])diagramNext[current.id]=next.id;
+    if(current===positionNode){const targetY=next.y+next.h/2;svg.appendChild(se('path',{d:'M'+current.cx+' '+current.y+' L'+current.cx+' '+targetY+' L'+(next.x+next.w)+' '+targetY,fill:'none',stroke:'#463a2c','stroke-width':1.6,'marker-end':'url(#arrow)'}));}
+    else svg.appendChild(se('line',{x1:current.cx,y1:current.y,x2:next.cx,y2:next.y+next.h,stroke:'#463a2c','stroke-width':1.6,'marker-end':'url(#arrow)'}));
+  });
+  diagramNodes.forEach(node=>{const group=se('g',{'data-id':node.id,transform:'translate('+node.x+','+node.y+')'});group.classList.add('node-group');const rect=se('rect',{width:node.w,height:node.h,rx:8,fill:BGS[node.cat],stroke:COLORS[node.cat],'stroke-width':1.6});rect.classList.add('node-rect');group.appendChild(rect);const name=se('text',{x:11,y:22,'font-family':'Georgia,serif','font-size':12,'font-weight':600,fill:'#ece1cd'});name.textContent=node.name;group.appendChild(name);const shape=se('text',{x:11,y:43,'font-family':'monospace','font-size':9.5,fill:'#b1a487'});shape.textContent='→ '+node.out;group.appendChild(shape);group.onclick=()=>{selectNode(node.id);highlightCode(node.lines[0])};svg.appendChild(group)});
+}
+function highlightCode(line){if(!line)return;if(activeLine)activeLine.classList.remove('active');const element=document.querySelector('.code-line[data-line="'+line+'"]');if(element){element.classList.add('active');activeLine=element;element.scrollIntoView({behavior:'smooth',block:'center'})}}
+function selectNode(id){selectedId=id;document.querySelectorAll('.node-group').forEach(group=>group.classList.toggle('active',group.dataset.id===id));const node=allNodes.find(item=>item.id===id);if(node){renderDetail(node);renderVar(node.lines[0])}}
+function renderDetail(node){const next=allNodes.find(item=>item.id===diagramNext[node.id]),paper=P[node.paper]||P.gpt;$('detail-card').innerHTML='<div class="detail-header"><span class="dot" style="background:'+COLORS[node.cat]+'"></span><h2>'+node.name+'</h2><span class="line-ref">Line '+node.lines.join(', ')+'</span></div><div class="detail-body"><div class="detail-top"><section class="detail-section"><h3>What it does</h3><p>'+node.tip+'</p></section><section class="detail-section"><h3>Shapes</h3>'+(node.in?'<span class="val in">In: '+node.in+'</span><br>':'')+'<span class="val out">Out: '+node.out+'</span></section><section class="detail-section"><h3>Output used by</h3><span class="val out">'+(next?next.name:'Generation loop')+' →</span></section></div><section class="detail-section"><h3>Technical Detail</h3><p>'+node.desc+'</p></section><section class="detail-section"><h3>Read the Paper</h3><div class="paper-ref"><a href="'+paper.u+'" target="_blank" rel="noopener noreferrer"><b>'+paper.t+'</b></a><div class="pa">'+paper.a+'</div><div class="pi">'+paper.i+'</div></div></section></div>'}
+function renderVar(line){$('var-line-badge').textContent=line?'Line '+line:'No source line';const vars=lineVarMap[line]||[];$('var-body').innerHTML=vars.length?'<div class="var-grid">'+vars.map(item=>'<div class="var-item"><div class="var-name">'+esc(item.name)+'</div><div class="var-shape">'+esc(item.shape)+'</div><div class="var-desc">'+esc(item.desc)+'</div></div>').join('')+'</div>':'<div class="var-empty">This line has no tracked variable.</div>'}
+function refresh(){readCfg();buildNodes();renderCode();renderLegend();renderDiagram();if(selectedId){const selected=allNodes.find(node=>node.id===selectedId);if(selected)renderDetail(selected)}}
+document.querySelectorAll('#controls input').forEach(input=>input.addEventListener('input',refresh));refresh();
+</script>
+
+<script data-release="catalog">
+window.__VISUALIZER_CATALOG__=[{"file":"MinGPT.html","name":"MinGPT with Attention","navLabel":"MinGPT with Attention","description":"A minimal decoder-only Transformer with plain causal attention, learned position lookup, residual blocks, and next-token prediction.","resourceSummary":{"problem":"Earlier sequence models processed tokens recurrently, which limited parallel training and made long-range relationships pass through many sequential steps. A language model also needs causal behavior: token t may use tokens 1 through t, but must not see future tokens. The central challenge is therefore to build contextual representations in parallel while preserving the next-token prediction objective.","solution":"A decoder-only Transformer maps tokens to embeddings, applies masked multi-head self-attention, then refines each token independently with a feed-forward network. Queries choose relevant keys, values carry the retrieved information, and the causal mask assigns future positions a score of negative infinity. Residual connections and normalization stabilize the repeated attention and MLP blocks before a vocabulary projection produces next-token probabilities.","impact":"This design made language-model training highly parallel and gave every token a direct route to every earlier token. MinGPT expresses the architecture in compact, readable code, making the data flow from token IDs to logits unusually clear. The same backbone became the foundation for GPT-style models, while later techniques in this visualizer mainly improve its positional information, memory use, attention cost, decoding speed, or expert capacity.","equations":[{"label":"Causal self-attention","expression":"Attention(Q,K,V) = softmax(QKᵀ / √dₖ + M)V"},{"label":"Next-token distribution","expression":"p(xₜ₊₁ | x₁:ₜ) = softmax(Wₒhₜ)"}]},"papers":[{"t":"Attention Is All You Need","a":"Vaswani et al., 2017","u":"https://arxiv.org/abs/1706.03762","i":"Introduces the Transformer architecture and scaled dot-product attention that form the foundation of the minGPT flow."},{"t":"Language Models are Unsupervised Multitask Learners","a":"Radford et al., 2019","u":"https://cdn.openai.com/better-language-models/language_models_are_unsupervised_multitask_learners.pdf","i":"Describes the decoder-only GPT-2 architecture that minGPT expresses in a compact, readable implementation."}],"videos":[],"primaryParameter":"#p-seq","primaryImpact":["scores"]},{"file":"Sinusoidal_PE.html","name":"Sinusoidal Positional Encoding","navLabel":"Sinusoidal PE"},{"file":"MoE.html","name":"Mixture of Experts","navLabel":"Mixture of Experts"},{"file":"kv_cache.html","name":"KV Cache","navLabel":"KV Cache"},{"file":"MQA_GQA.html","name":"MQA and GQA Optimizations","navLabel":"MQA · GQA"},{"file":"Modern_Block.html","name":"Modern Transformer Block","navLabel":"Modern Transformer Block"},{"file":"Linear_Attention.html","name":"Linear Attention","navLabel":"Linear Attention"},{"file":"SWA.html","name":"Sliding Window Attention","navLabel":"Sliding Window"},{"file":"RoPE.html","name":"Rotary Position Embedding","navLabel":"RoPE"},{"file":"DeltaNet.html","name":"DeltaNet","navLabel":"DeltaNet"},{"file":"Flash_Attention.html","name":"FlashAttention","navLabel":"Flash Attention"},{"file":"Speculative_Decoding.html","name":"Speculative Decoding","navLabel":"Speculative Decoding"},{"file":"Quantization.html","name":"Quantization","navLabel":"Quantization"},{"file":"Paged_Attention.html","name":"PagedAttention","navLabel":"PagedAttention"},{"file":"MLA.html","name":"Multi-Head Latent Attention","navLabel":"Latent · MLA"},{"file":"Gated_DeltaNet_KDA.html","name":"Gated DeltaNet and KDA","navLabel":"Gated DeltaNet · KDA"},{"file":"AttnRes.html","name":"Attention Residuals","navLabel":"AttnRes"},{"file":"KimiK3.html","name":"Kimi K3 Hybrid Architecture","navLabel":"Kimi K3"}];
+</script>
+<script src="release.js?v=7ad700892b6c" data-release="first"></script>
+<script src="../../assets/js/navigation.js?v=51d5f4671613" data-release="site-navigation"></script>
+</body>
+</html>

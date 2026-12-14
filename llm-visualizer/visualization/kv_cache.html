@@ -1,0 +1,1261 @@
+<!DOCTYPE html>
+<html lang="en" data-theme="dark">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>KV Cache | LLM Improvement Visualizer</title>
+<style>
+#code-panel,#diagram-area,#var-inspector,#detail-card{scrollbar-width:none!important;-ms-overflow-style:none!important}#code-panel::-webkit-scrollbar,#diagram-area::-webkit-scrollbar,#var-inspector::-webkit-scrollbar,#detail-card::-webkit-scrollbar{display:none!important;width:0!important;height:0!important}
+*,*::before,*::after{box-sizing:border-box;margin:0;padding:0}
+:root{
+  --bg:#17130d;--bg2:#1e1811;--bg3:#282017;--bg4:#3a3023;
+  --fg:#ece1cd;--fg2:#b1a487;--fg3:#6f6450;
+  --accent:#c9a75d;--accent2:#a8842f;
+  --green:#8fb87c;--orange:#d3a35c;--purple:#b79ccb;--red:#cf8571;
+  --pink:#cf90b1;--cyan:#84acc9;--yellow:#d8b661;
+  --font-mono:'Fira Code','JetBrains Mono','Cascadia Code',Consolas,monospace;
+  --font-sans:-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,sans-serif;
+  --font-serif:'Iowan Old Style','Palatino Linotype','Palatino','Book Antiqua',Georgia,'Times New Roman',serif;
+}
+html,body{height:100%;font-family:var(--font-serif);background:var(--bg);color:var(--fg);overflow:hidden}
+
+#app{display:grid;grid-template-rows:auto 1fr;height:100vh;overflow:hidden}
+#controls{
+  background:var(--bg2);border-bottom:1px solid var(--bg4);
+  padding:10px 16px;display:flex;flex-wrap:wrap;gap:10px;align-items:center;z-index:10;
+}
+#controls .group{display:flex;align-items:center;gap:5px}
+#controls label{font-size:11px;color:var(--fg2);white-space:nowrap;font-weight:500}
+#controls input[type="number"]{
+  width:68px;padding:4px 6px;border:1px solid var(--bg4);border-radius:6px;
+  background:var(--bg3);color:var(--fg);font-size:12px;font-family:var(--font-mono);text-align:center;
+}
+#controls input[type="number"]:focus{outline:none;border-color:var(--accent)}
+#controls input[type="text"]{
+  width:200px;padding:4px 8px;border:1px solid var(--bg4);border-radius:6px;
+  background:var(--bg3);color:var(--fg);font-size:12px;font-family:var(--font-mono);
+}
+#controls input[type="text"]:focus{outline:none;border-color:var(--accent)}
+.toggle-wrap{display:flex;align-items:center;gap:5px;cursor:pointer}
+.toggle{width:36px;height:20px;background:var(--bg4);border-radius:10px;position:relative;transition:background .2s;cursor:pointer}
+.toggle.on{background:var(--accent2)}
+.toggle::after{content:'';position:absolute;top:2px;left:2px;width:16px;height:16px;background:var(--fg);border-radius:50%;transition:transform .2s}
+.toggle.on::after{transform:translateX(16px)}
+.sep{width:1px;height:22px;background:var(--bg4);margin:0 2px}
+.title-area{display:flex;align-items:center;gap:8px;margin-right:auto}
+.title-area h1{font-size:14px;font-weight:700;color:var(--fg);white-space:nowrap}
+.title-area span{font-size:11px;color:var(--fg2);white-space:nowrap}
+
+#panels{
+  display:grid;
+  grid-template-columns:var(--cw,40%) 6px minmax(0,1fr);
+  grid-template-rows:var(--rh,58%) 6px minmax(0,1fr);
+  overflow:hidden;position:relative;height:100%;
+}
+#code-panel{grid-column:1;grid-row:1;min-width:0;min-height:0}
+#diagram-area{grid-column:3;grid-row:1;min-width:0;min-height:0}
+#var-inspector{grid-column:1;grid-row:3;min-width:0;min-height:0}
+#detail-card{grid-column:3;grid-row:3;min-width:0;min-height:0}
+.gutter{background:var(--bg4);z-index:6;transition:background .15s}
+.gutter:hover,.gutter.drag{background:var(--accent)}
+.gv{cursor:col-resize}.gh{cursor:row-resize}
+#gv-top{grid-column:2;grid-row:1}
+#gv-bot{grid-column:2;grid-row:3}
+#gh-left{grid-column:1;grid-row:2}
+#gh-right{grid-column:3;grid-row:2}
+.gx{grid-column:2;grid-row:2;background:var(--bg4)}
+
+#code-panel{overflow-y:auto;background:var(--bg);scrollbar-width:thin;scrollbar-color:var(--bg4) transparent}
+#code-panel::-webkit-scrollbar{width:6px}
+#code-panel::-webkit-scrollbar-thumb{background:var(--bg4);border-radius:3px}
+.code-line{
+  display:block;padding:1px 12px 1px 0;cursor:default;font-family:var(--font-mono);font-size:13px;
+  line-height:1.6;white-space:pre;border-left:3px solid transparent;transition:background .1s;min-height:21px;
+}
+.code-line.mapped{cursor:pointer}
+.code-line:hover{background:rgba(201,167,93,.05)}
+.code-line.mapped:hover{background:rgba(201,167,93,.09);border-left-color:rgba(201,167,93,.35)}
+.code-line.active{background:rgba(201,167,93,.15) !important;border-left-color:var(--accent) !important}
+.line-no{display:inline-block;width:36px;text-align:right;padding-right:10px;color:var(--fg3);font-size:12px;user-select:none}
+
+.kw{color:#d98a6a}.str{color:#a8c58f}.cmt{color:#8a7f6c;font-style:italic}
+.fn{color:#d9b3e0}.num{color:#89b0c9}.cls{color:#d9a05a}.dec{color:#d9b06a}
+.op{color:#d98a6a}.bi{color:#89b0c9}.self{color:#d98a6a;font-style:italic}
+
+#diagram-area{overflow:auto;background:radial-gradient(120% 60% at 50% 0%, #241a10 0%, var(--bg) 62%);position:relative;scrollbar-width:thin;scrollbar-color:var(--bg4) transparent}
+#diagram-area::-webkit-scrollbar{width:6px;height:6px}
+#diagram-area::-webkit-scrollbar-thumb{background:var(--bg4);border-radius:3px}
+#diagram-svg{display:block;margin:20px auto}
+
+.node-group{cursor:pointer}
+.node-group:hover .node-rect{filter:brightness(1.2)}
+.node-group.active .node-rect{stroke-width:2.5;animation:pulse 1.5s ease-in-out infinite}
+.node-group.plug .node-rect{stroke:var(--pink);stroke-width:2.7}
+@keyframes pulse{0%,100%{filter:drop-shadow(0 0 4px rgba(201,167,93,.45))}50%{filter:drop-shadow(0 0 12px rgba(201,167,93,.75))}}
+
+#detail-card{
+  background:var(--bg2);overflow-y:auto;min-height:0;
+  scrollbar-width:thin;scrollbar-color:var(--bg4) transparent;
+}
+#detail-card::-webkit-scrollbar{width:6px}
+#detail-card::-webkit-scrollbar-thumb{background:var(--bg4);border-radius:3px}
+.detail-header{
+  padding:10px 16px;display:flex;align-items:center;gap:8px;
+  position:sticky;top:0;background:var(--bg2);z-index:2;border-bottom:1px solid var(--bg4);
+}
+.detail-header .dot{width:10px;height:10px;border-radius:50%}
+.detail-header h2{font-size:13px;font-weight:600;flex:1}
+.detail-header .line-ref{font-size:11px;color:var(--fg2);font-family:var(--font-mono)}
+.detail-body{padding:12px 16px;display:flex;flex-direction:column;gap:14px}
+.detail-top{display:flex;flex-wrap:wrap;gap:14px 22px}
+.detail-top .detail-section{flex:1 1 240px;min-width:0}
+.detail-section{min-width:0}
+.detail-section h3{font-size:10px;color:var(--fg2);text-transform:uppercase;letter-spacing:.5px;margin-bottom:5px;font-weight:600}
+.detail-section p{font-size:12.5px;line-height:1.5;color:var(--fg)}
+.val{font-family:var(--font-mono);font-size:11.5px;background:var(--bg3);padding:3px 7px;border-radius:4px;display:inline-block;margin:2px 0;color:var(--fg)}
+.val.in{border-left:3px solid var(--cyan)}.val.out{border-left:3px solid var(--green)}.val.wt{border-left:3px solid var(--orange)}
+.paper-ref{margin-top:6px;padding:7px 10px;background:var(--bg3);border-radius:6px;border-left:3px solid var(--accent)}
+.paper-ref .pt{font-size:12px;font-weight:600}.paper-ref a{color:var(--accent);text-decoration:none;font-size:12px}
+.paper-ref a:hover{text-decoration:underline}
+.paper-ref .pa{font-size:11px;color:var(--fg2);margin-top:1px}
+.paper-ref .pi{font-size:12px;color:var(--fg);margin-top:4px;line-height:1.4}
+.cache-badge{display:inline-block;padding:1px 5px;border-radius:3px;font-size:10px;font-weight:600;background:rgba(247,120,186,.12);color:var(--pink);margin-left:6px}
+
+#legend{position:absolute;top:8px;right:12px;display:flex;gap:10px;background:rgba(13,17,23,.85);padding:5px 10px;border-radius:6px;border:1px solid var(--bg4);z-index:3}
+.leg-item{display:flex;align-items:center;gap:3px;font-size:10px;color:var(--fg2)}
+.leg-dot{width:8px;height:8px;border-radius:2px}
+
+.placeholder-msg{display:flex;align-items:center;justify-content:center;height:100%;color:var(--fg3);font-size:13px;padding:20px;text-align:center;line-height:1.5}
+
+@media (max-width:640px){
+  #controls{gap:8px 10px}
+  #controls input[type="text"]{width:150px}
+  .title-area span{display:none}
+  #controls input[type="number"]{width:60px}
+}
+
+.adder-circle{transition:filter .2s}
+.node-group.active .adder-circle{animation:pulse 1.5s ease-in-out infinite}
+.keyblock{position:relative;margin:9px 7px;padding:17px 0 5px;border:1.5px solid var(--pink);border-radius:8px;background:rgba(207,144,177,.035)}
+.keyblock-label{position:absolute;top:-8px;left:10px;padding:1px 7px;border:1px solid var(--pink);border-radius:9px;background:var(--bg);color:var(--pink);font:700 9px var(--font-mono);letter-spacing:.3px}
+.edge-label{pointer-events:none;user-select:none}
+
+#var-inspector{
+  background:var(--bg2);overflow-y:auto;
+  scrollbar-width:thin;scrollbar-color:var(--bg4) transparent;
+}
+#var-inspector::-webkit-scrollbar{width:6px}
+#var-inspector::-webkit-scrollbar-thumb{background:var(--bg4);border-radius:3px}
+.var-header{
+  padding:8px 16px;display:flex;align-items:center;gap:8px;
+  position:sticky;top:0;background:var(--bg2);z-index:2;border-bottom:1px solid var(--bg4);
+}
+.var-header h2{font-size:12px;font-weight:600;color:var(--fg2)}
+.var-header .line-badge{font-size:10px;color:var(--fg3);font-family:var(--font-mono);background:var(--bg3);padding:2px 6px;border-radius:3px}
+.var-grid{padding:8px 16px;display:flex;flex-direction:column;gap:6px}
+.var-item{
+  display:grid;grid-template-columns:auto 1fr;gap:8px;
+  padding:7px 10px;background:var(--bg3);border-radius:6px;border-left:3px solid var(--accent);
+  cursor:default;transition:background .1s;
+}
+.var-item:hover{background:rgba(201,167,93,.09)}
+.var-item .var-name{font-family:var(--font-mono);font-size:12px;font-weight:600;color:var(--cyan);white-space:nowrap}
+.var-item .var-shape{font-family:var(--font-mono);font-size:11px;color:var(--green);margin-top:1px}
+.var-item .var-desc{font-size:11.5px;color:var(--fg2);grid-column:1/-1;line-height:1.4}
+.var-empty{font-size:12px;color:var(--fg3);padding:10px 16px;font-style:italic}
+
+.code-line.any-line{cursor:pointer}
+.code-line.any-line:hover{background:rgba(201,167,93,.06);border-left-color:rgba(201,167,93,.35)}
+
+.info{display:inline-flex;align-items:center;justify-content:center;width:13px;height:13px;margin-left:1px;border-radius:50%;border:1px solid var(--fg3);color:var(--fg2);font:italic 700 9px/1 Georgia,'Times New Roman',serif;cursor:help;position:relative;flex:none;user-select:none}
+.info:hover{border-color:var(--accent);color:var(--accent)}
+.info:hover::after{content:attr(data-tip);position:absolute;top:calc(100% + 9px);left:50%;transform:translateX(-50%);width:230px;background:var(--bg3);border:1px solid var(--bg4);border-radius:7px;padding:8px 10px;font:400 11.5px/1.5 var(--font-serif);color:var(--fg);z-index:200;box-shadow:0 6px 18px rgba(0,0,0,.55);text-align:left;white-space:normal;pointer-events:none}
+.info:hover::before{content:'';position:absolute;top:calc(100% + 4px);left:50%;transform:translateX(-50%);border:5px solid transparent;border-bottom-color:var(--bg4);z-index:200;pointer-events:none}
+.info.tl:hover::after{left:auto;right:-5px;transform:none}
+.info.tl:hover::before{left:auto;right:5px;transform:none}
+
+.title-area h1{font-family:var(--font-serif);font-weight:600;font-size:16px;letter-spacing:.2px}
+.title-area span{font-family:var(--font-serif);font-style:italic;font-size:12px;color:var(--fg2)}
+.title-area{padding-right:14px;border-right:1px solid var(--bg4)}
+#controls label{font-family:var(--font-serif);font-size:11.5px;letter-spacing:.15px}
+.detail-header h2{font-family:var(--font-serif);font-size:14.5px;letter-spacing:.2px;font-weight:600}
+.detail-section h3{font-family:var(--font-serif);letter-spacing:.7px;font-weight:600;font-size:10.5px}
+.detail-section p{font-family:var(--font-serif);font-size:13px;line-height:1.62;color:var(--fg)}
+.paper-ref .pt,.paper-ref a{font-family:var(--font-serif);font-size:12.5px}
+.paper-ref .pi{font-family:var(--font-serif);line-height:1.55;font-size:12.5px}
+.var-header h2{font-family:var(--font-serif);font-size:12.5px}
+.var-item .var-desc{font-family:var(--font-serif);font-size:12px;line-height:1.45}
+.placeholder-msg{font-family:var(--font-serif);font-style:italic;font-size:13.5px}
+.detail-header .dot{box-shadow:0 0 0 3px rgba(201,167,93,.12)}
+</style>
+<style>
+.nav-back{display:inline-flex;align-items:center;justify-content:center;width:28px;height:28px;border-radius:7px;border:1px solid var(--bg4);background:var(--bg3);color:var(--fg2);text-decoration:none;font-size:15px;line-height:1;transition:all .15s;flex:none}
+.nav-back:hover{border-color:var(--accent);color:var(--accent);transform:translateX(-1px)}
+.path-stub{font-family:var(--font-mono);font-size:11px;color:var(--fg3);white-space:nowrap;letter-spacing:.2px}
+.path-stub b{color:var(--accent);font-weight:600}
+</style>
+
+<link rel="stylesheet" href="release.css?v=5625caebc846" data-release="first">
+<link rel="stylesheet" href="../../assets/css/site-nav.css?v=kg3" data-release="site-navigation">
+<meta name="theme-color" content="#17130d">
+<meta name="color-scheme" content="dark">
+<link rel="icon" href="../../assets/images/favicon.svg?v=5f388125cd4e" type="image/svg+xml">
+<meta name="description" content="Reuse previously computed keys and values during autoregressive decoding instead of recomputing the past.">
+<meta name="robots" content="index,follow,max-image-preview:large,max-snippet:-1,max-video-preview:-1">
+<meta name="author" content="Kushal Gupta">
+<link rel="canonical" href="https://kushal25gupta.github.io/Portfolio/llm-visualizer/visualization/kv_cache.html">
+<link rel="author" href="https://kushal25gupta.github.io/Portfolio/landing.html">
+<link rel="alternate" hreflang="en-IN" href="https://kushal25gupta.github.io/Portfolio/llm-visualizer/visualization/kv_cache.html">
+<link rel="alternate" hreflang="x-default" href="https://kushal25gupta.github.io/Portfolio/llm-visualizer/visualization/kv_cache.html">
+<meta property="og:type" content="article">
+<meta property="og:site_name" content="Kushal Gupta">
+<meta property="og:locale" content="en_IN">
+<meta property="og:url" content="https://kushal25gupta.github.io/Portfolio/llm-visualizer/visualization/kv_cache.html">
+<meta property="og:title" content="KV Cache | LLM Improvement Visualizer">
+<meta property="og:description" content="Reuse previously computed keys and values during autoregressive decoding instead of recomputing the past.">
+<meta property="og:image" content="https://kushal25gupta.github.io/Portfolio/assets/images/social/kushal-gupta-og.png">
+<meta property="og:image:type" content="image/png">
+<meta property="og:image:width" content="1200">
+<meta property="og:image:height" content="630">
+<meta property="og:image:alt" content="Kushal Gupta  -  engineer, competitor, mentor, and builder">
+<meta name="twitter:card" content="summary_large_image">
+<meta name="twitter:title" content="KV Cache | LLM Improvement Visualizer">
+<meta name="twitter:description" content="Reuse previously computed keys and values during autoregressive decoding instead of recomputing the past.">
+<meta name="twitter:image" content="https://kushal25gupta.github.io/Portfolio/assets/images/social/kushal-gupta-og.png">
+<meta name="twitter:image:alt" content="Kushal Gupta  -  engineer, competitor, mentor, and builder">
+<meta name="twitter:creator" content="@KushalG89668449">
+<meta property="article:author" content="https://kushal25gupta.github.io/Portfolio/landing.html">
+<meta property="article:modified_time" content="2026-12-13">
+<script type="application/ld+json" data-release="seo">{"@context":"https://schema.org","@graph":[{"@type":["TechArticle","LearningResource"],"@id":"https://kushal25gupta.github.io/Portfolio/llm-visualizer/visualization/kv_cache.html#lesson","url":"https://kushal25gupta.github.io/Portfolio/llm-visualizer/visualization/kv_cache.html","mainEntityOfPage":"https://kushal25gupta.github.io/Portfolio/llm-visualizer/visualization/kv_cache.html","headline":"KV Cache | LLM Improvement Visualizer","name":"KV Cache","description":"Reuse previously computed keys and values during autoregressive decoding instead of recomputing the past.","abstract":"Reuse previously computed keys and values during autoregressive decoding instead of recomputing the past.","dateModified":"2026-12-13","image":{"@type":"ImageObject","url":"https://kushal25gupta.github.io/Portfolio/assets/images/social/kushal-gupta-og.png","width":1200,"height":630},"author":{"@id":"https://kushal25gupta.github.io/Portfolio/landing.html#person"},"publisher":{"@id":"https://kushal25gupta.github.io/Portfolio/landing.html#person"},"isPartOf":{"@id":"https://kushal25gupta.github.io/Portfolio/#website"},"isAccessibleForFree":true,"inLanguage":"en-IN","learningResourceType":"Interactive visualization","educationalUse":"Instruction","educationalLevel":"Intermediate","interactivityType":"active","encodingFormat":"text/html","teaches":"KV Cache","keywords":["inference","reuse"],"audience":{"@type":"EducationalAudience","educationalRole":"student","audienceType":"Machine learning practitioners and students"},"about":[{"@type":"Thing","name":"inference"},{"@type":"Thing","name":"reuse"}],"citation":{"@type":"ScholarlyArticle","name":"Fast Transformer Decoding · Shazeer","url":"https://arxiv.org/abs/1911.02150"},"isBasedOn":{"@type":"ScholarlyArticle","name":"Fast Transformer Decoding · Shazeer","url":"https://arxiv.org/abs/1911.02150"},"hasPart":{"@type":"SoftwareSourceCode","name":"KV Cache PyTorch reference implementation","description":"Readable PyTorch code displayed alongside the interactive diagram.","programmingLanguage":"Python","codeSampleType":"full"}},{"@type":"BreadcrumbList","@id":"https://kushal25gupta.github.io/Portfolio/llm-visualizer/visualization/kv_cache.html#breadcrumb","itemListElement":[{"@type":"ListItem","position":1,"name":"Kushal Gupta","item":"https://kushal25gupta.github.io/Portfolio/landing.html"},{"@type":"ListItem","position":2,"name":"LLM Improvement Visualizer","item":"https://kushal25gupta.github.io/Portfolio/llm-visualizer/"},{"@type":"ListItem","position":3,"name":"KV Cache","item":"https://kushal25gupta.github.io/Portfolio/llm-visualizer/visualization/kv_cache.html"}]},{"@type":"Person","@id":"https://kushal25gupta.github.io/Portfolio/landing.html#person","name":"Kushal Gupta","url":"https://kushal25gupta.github.io/Portfolio/landing.html","description":"Software engineer, full-stack & cloud builder, competitive programmer, and mentor working on data-governance platforms, cloud infrastructure, and applied AI.","jobTitle":["Software Engineer","Full-Stack & Cloud Engineer","Builder"],"sameAs":["https://linkedin.com/in/kushal25gupta","https://leetcode.com/u/Kushal25Gupta/","https://www.codechef.com/users/kushal25gupta","https://github.com/Kushal25Gupta"]},{"@type":"WebSite","@id":"https://kushal25gupta.github.io/Portfolio/#website","url":"https://kushal25gupta.github.io/Portfolio/","name":"Kushal Gupta","alternateName":"kushal25gupta.github.io","publisher":{"@id":"https://kushal25gupta.github.io/Portfolio/landing.html#person"},"inLanguage":"en-IN"}]}</script>
+</head>
+<body class="release-visualizer-page">
+<a class="release-skip-link" href="#app">Skip to visualization</a>
+<header class="global-nav" aria-label="Primary navigation">
+  <a class="global-wordmark" href="../../landing.html#meet" aria-label="Kushal Gupta home">
+    <span class="global-wordmark__mark">KG</span>
+    <span class="global-wordmark__copy"><strong>Kushal Gupta</strong><small>Builder · Competitor · Mentor</small></span>
+  </a>
+
+  <nav class="global-nav__links" aria-label="Main links">
+    <a href="../../landing.html#meet">About</a><a href="../../landing.html#projects">Projects</a>
+    <details class="global-explorations">
+      <summary>Explorations<span class="global-explorations__chevron" aria-hidden="true"></span></summary>
+      <div class="global-explorations__menu">
+        <a href="../../llm-visualizer/index.html" aria-current="page">
+          <svg class="global-ffnn-icon" viewBox="0 0 48 32" aria-hidden="true"><path d="M8 8 24 6m-16 2 16 20M8 24 24 6M8 24l16 4M24 6l16 6M24 6l16 14M24 28l16-16m-16 16 16-8"/><circle cx="8" cy="8" r="3"/><circle cx="8" cy="24" r="3"/><circle cx="24" cy="6" r="3"/><circle cx="24" cy="28" r="3"/><circle cx="40" cy="12" r="3"/><circle cx="40" cy="20" r="3"/></svg>
+          <span><strong>LLM Improvement Visualizer</strong><small>See transformer internals in motion</small></span>
+        </a>
+        <a href="../../llm-inference-visualizer/index.html">
+          <svg class="global-inference-icon" viewBox="0 0 48 32" width="45" height="32" style="color:var(--global-brand);overflow:visible" aria-hidden="true"><g fill="currentColor"><circle class="inference-token" cx="3.5" cy="11" r="1.8"/><circle class="inference-token" cx="8.5" cy="16" r="1.8"/><circle class="inference-token" cx="3.5" cy="21" r="1.8"/></g><g fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round"><path class="inference-flow" stroke-width="1.25" d="M10.5 16h4m-2-2 2 2-2 2"/><rect class="inference-frame" stroke-width="1.5" x="16" y="4" width="18" height="24" rx="5"/><path class="inference-layer" stroke-width="1.7" d="M21 10h8m-8 6h8m-8 6h8"/><path class="inference-flow" stroke-width="1.25" d="M34 16h10m-3.5-3.5L44 16l-3.5 3.5"/></g></svg>
+          <span><strong>LLM Inference Visualizer</strong><small>Follow one request through the serving stack</small></span>
+        </a>
+      </div>
+    </details>
+    <a class="global-hire-btn" href="../../hire-me/index.html">Hire Me</a>
+  </nav>
+
+  <div class="global-nav__actions" aria-label="External profiles and actions">
+    <a class="global-youtube" href="https://github.com/Kushal25Gupta" target="_blank" rel="me noopener noreferrer" aria-label="GitHub"><img class="global-brand-icon" src="../../assets/images/social-icons/github.svg" alt="" width="20" height="20"><strong>GitHub</strong></a>
+    <a class="global-nav__icon" href="https://linkedin.com/in/kushal25gupta" target="_blank" rel="me noopener noreferrer" aria-label="LinkedIn"><img class="global-brand-icon" src="../../assets/images/social-icons/linkedin.svg?v=8d3b22107307" alt="" width="20" height="20"></a>
+    <a class="global-nav__icon" href="https://leetcode.com/u/Kushal25Gupta/" target="_blank" rel="me noopener noreferrer" aria-label="LeetCode"><img class="global-brand-icon" src="../../assets/images/social-icons/leetcode.svg" alt="" width="20" height="20"></a>
+    <a class="global-nav__icon" href="https://www.codechef.com/users/kushal25gupta" target="_blank" rel="me noopener noreferrer" aria-label="CodeChef"><img class="global-brand-icon" src="../../assets/images/social-icons/codechef.svg" alt="" width="20" height="20"></a>
+    <a class="global-nav__icon global-replay" href="../../index.html?replay=1" aria-label="Replay KushalGPT introduction"><span aria-hidden="true">↻</span></a>
+  </div>
+
+  <details class="global-mobile-menu">
+    <summary aria-label="Open navigation"><span>Menu</span><span class="global-mobile-menu__icon" aria-hidden="true"><i></i><i></i></span></summary>
+    <nav aria-label="Mobile navigation">
+      <a href="../../landing.html#meet">About</a><a href="../../landing.html#projects">Projects</a>
+      <span class="global-mobile-menu__label">Explorations</span>
+      <a href="../../llm-visualizer/index.html" aria-current="page">LLM Improvement Visualizer</a>
+      <a href="../../llm-inference-visualizer/index.html">LLM Inference Visualizer</a>
+      <a href="../../hire-me/index.html">Hire Me</a><a href="../../assets/resume/Kushal_Gupta_Resume.pdf" target="_blank" rel="noopener noreferrer">View Resume ↗</a>
+      <span class="global-mobile-menu__label">Connect</span>
+      <div class="global-mobile-menu__socials" aria-label="Social profiles">
+        <a href="https://github.com/Kushal25Gupta" target="_blank" rel="me noopener noreferrer" aria-label="GitHub"><img class="global-brand-icon" src="../../assets/images/social-icons/github.svg" alt="" width="20" height="20"></a>
+        <a href="https://linkedin.com/in/kushal25gupta" target="_blank" rel="me noopener noreferrer" aria-label="LinkedIn"><img class="global-brand-icon" src="../../assets/images/social-icons/linkedin.svg?v=8d3b22107307" alt="" width="20" height="20"></a>
+        <a href="https://leetcode.com/u/Kushal25Gupta/" target="_blank" rel="me noopener noreferrer" aria-label="LeetCode"><img class="global-brand-icon" src="../../assets/images/social-icons/leetcode.svg" alt="" width="20" height="20"></a>
+        <a href="https://www.codechef.com/users/kushal25gupta" target="_blank" rel="me noopener noreferrer" aria-label="CodeChef"><img class="global-brand-icon" src="../../assets/images/social-icons/codechef.svg" alt="" width="20" height="20"></a>
+      </div>
+    </nav>
+  </details>
+</header>
+<main id="app" tabindex="-1">
+  <div id="controls">
+    <a class="nav-back" href="../index.html" title="All visualizations">←</a>
+    <span class="path-stub">visualization&nbsp;/&nbsp;<b>KV Cache</b></span>
+    <div class="sep"></div>
+    <div class="title-area">
+      <h1>MinGPT Visualizer</h1>
+      <span>Interactive LLM Explorer</span>
+    </div>
+    <div class="group"><label>vocab_size</label><span class="info" data-tip="Vocabulary size  -  the number of distinct tokens the model knows. Every input ID is an index into this table (GPT-2 uses 50257).">i</span><input type="number" id="cfg-vocab" value="50257" min="100" max="100000"></div>
+    <div class="group"><label>block_size</label><span class="info" data-tip="Maximum context length. The largest number of token positions the model supports  -  also the size of the causal mask and the position-embedding table.">i</span><input type="number" id="cfg-block" value="256" min="4" max="2048"></div>
+    <div class="group"><label>n_layer</label><span class="info" data-tip="Number of transformer blocks stacked in sequence. More layers → a deeper model with more capacity.">i</span><input type="number" id="cfg-nlayer" value="4" min="1" max="24"></div>
+    <div class="group"><label>n_head</label><span class="info" data-tip="Number of attention heads. n_embd is split across heads; each head attends in a d = n_embd / n_head subspace.">i</span><input type="number" id="cfg-nhead" value="4" min="1" max="32"></div>
+    <div class="group"><label>n_embd</label><span class="info" data-tip="Embedding / hidden dimension  -  the length of every token vector as it flows through the network.">i</span><input type="number" id="cfg-nembd" value="128" min="16" max="2048" step="16"></div>
+    <div class="sep"></div>
+    <div class="group"><label>Input text</label><span class="info" data-tip="Demo sentence. Its word count sets the sequence length T (this app uses simple word-level tokenization).">i</span><input type="text" id="cfg-text" value="The transformer model" placeholder="Demo input..."></div>
+    <div class="group"><label>seq_len (T)</label><span class="info tl" data-tip="Sequence length T  -  the number of tokens processed in one forward pass. Auto-filled from the input text.">i</span><input type="number" id="cfg-seqlen" value="3" min="1" max="256"></div>
+    <div class="group"><label>batch (B)</label><span class="info tl" data-tip="Batch size B  -  the number of independent sequences processed in parallel.">i</span><input type="number" id="cfg-batch" value="1" min="1" max="16"></div>
+    <div class="sep"></div>
+    <div class="toggle-wrap" id="cache-toggle"><label>KV Cache</label><span class="info tl" data-tip="Key/Value cache for fast autoregressive generation. Stores past K,V so each new step computes only the new token instead of re-running the whole sequence.">i</span><div class="toggle" id="cache-btn"></div></div>
+    <div class="group" id="cache-step-group" style="display:none"><label>Gen step</label><span class="info tl" data-tip="Simulated generation step. With cache on and step > 0, only 1 new token (T=1) is processed while the cached K,V grow.">i</span><input type="number" id="cfg-cachestep" value="0" min="0" max="255"></div>
+  </div>
+  <div id="panels">
+    <div id="code-panel"></div>
+    <div class="gutter gv" id="gv-top" title="Drag to resize columns"></div>
+    <div id="diagram-area">
+      <div id="legend">
+        <div class="leg-item"><div class="leg-dot" style="background:var(--cyan)"></div>Embed</div>
+        <div class="leg-item"><div class="leg-dot" style="background:var(--green)"></div>Attention</div>
+        <div class="leg-item"><div class="leg-dot" style="background:var(--orange)"></div>MLP</div>
+        <div class="leg-item"><div class="leg-dot" style="background:var(--purple)"></div>Norm</div>
+        <div class="leg-item"><div class="leg-dot" style="background:var(--red)"></div>Output</div>
+        <div class="leg-item"><div class="leg-dot" style="background:var(--pink)"></div>Cache</div>
+      </div>
+      <div id="diagram-placeholder" class="placeholder-msg">Click any highlighted line of code on the left<br>to see the corresponding transformer operation here.</div>
+    </div>
+    <div class="gutter gh" id="gh-left" title="Drag to resize rows"></div>
+    <div class="gutter gx"></div>
+    <div class="gutter gh" id="gh-right" title="Drag to resize rows"></div>
+    <div id="var-inspector">
+      <div class="var-header"><h2>🔍 Variable Inspector</h2><span class="line-badge" id="var-line-badge">click any code line</span></div>
+      <div id="var-body"><div class="var-empty">Click any line of code to inspect its variables, shapes, and meanings.</div></div>
+    </div>
+    <div class="gutter gv" id="gv-bot" title="Drag to resize columns"></div>
+    <div id="detail-card">
+      <div class="detail-header"><div class="dot" style="background:var(--fg3)"></div><h2>Click a code line or diagram node to inspect</h2></div>
+    </div>
+  </div>
+</main>
+<details class="release-lesson-context"><summary>About this lesson</summary><section aria-labelledby="release-lesson-context-title"><span class="release-context-kicker">Quick answer</span><h2 id="release-lesson-context-title">What KV Cache explains</h2><p>Reuse previously computed keys and values during autoregressive decoding instead of recomputing the past.</p><h3>Key concepts</h3><ul><li>inference</li><li>reuse</li></ul><h3>Primary research</h3><p><cite><a href="https://arxiv.org/abs/1911.02150" target="_blank" rel="noopener noreferrer">Fast Transformer Decoding · Shazeer</a></cite></p></section></details>
+<script>
+const SRC=`import math
+import torch
+import torch.nn as nn
+from torch.nn import functional as F
+
+class GPTConfig:
+    vocab_size = 50257
+    block_size = 256
+    max_batch_size = 1  # only for inference testing
+    n_layer = 4
+    n_head = 4
+    n_embd = 128
+    embd_pdrop = 0.1
+    resid_pdrop = 0.1
+    attn_pdrop = 0.1
+
+class NewGELU(nn.Module):
+    def forward(self, x):
+        return 0.5 * x * (1.0 + torch.tanh(
+            math.sqrt(2.0 / math.pi) * (x + 0.044715 * x**3)
+        ))
+
+class CausalSelfAttention(nn.Module):
+    def __init__(self, config, device):
+        super().__init__()
+        self.n_head = config.n_head
+        self.n_embd = config.n_embd
+
+        self.c_attn = nn.Linear(config.n_embd, 3 * config.n_embd)
+        self.c_proj = nn.Linear(config.n_embd, config.n_embd)
+
+        self.attn_dropout = nn.Dropout(config.attn_pdrop)
+        self.resid_dropout = nn.Dropout(config.resid_pdrop)
+        self.block_size = config.block_size
+        self.max_batch_size = config.max_batch_size
+
+        # block_size x block_size bias
+        # example for block_size=4
+        # 1--0--0--0
+        # 1--1--0--0
+        # 1--1--1--0
+        # 1--1--1--1
+        self.register_buffer(
+            "bias",
+            torch.tril(torch.ones(config.block_size, config.block_size))
+            .view(1, 1, config.block_size, config.block_size)
+        )
+
+        # Cache for keys and values
+        self.keys = torch.zeros(
+            (self.max_batch_size, self.n_head, self.block_size, self.n_embd // self.n_head),
+            device=device
+        )
+        self.values = torch.zeros(
+            (self.max_batch_size, self.n_head, self.block_size, self.n_embd // self.n_head),
+            device=device
+        )
+        self.cache_len = 0
+
+    def forward(self, x, use_cache=False):
+        # x -> (batch_size, num_new_tokens, emb_dim)
+        B, T, C = x.size()
+
+        assert self.cache_len + T <= self.block_size
+
+        # qkv -> (batch_size, num_new_tokens, 3*emb_dim)
+        # q/k/v -> (batch_size, num_new_tokens, emb_dim)
+        q, k, v = self.c_attn(x).split(self.n_embd, dim=2)
+
+        # q/k/v -> (batch_size, num_heads, num_new_tokens, emb_dim // num_heads)
+        k = k.view(B, T, self.n_head, C // self.n_head).transpose(1, 2)
+        q = q.view(B, T, self.n_head, C // self.n_head).transpose(1, 2)
+        v = v.view(B, T, self.n_head, C // self.n_head).transpose(1, 2)
+
+        # k/v -> (batch_size, num_heads, num_tokens , emb_dim // num_heads)
+        # update cache
+        if use_cache:
+            self.keys[:B, :, self.cache_len:self.cache_len + T, :] = k
+            self.values[:B, :, self.cache_len:self.cache_len + T, :] = v
+
+            k = self.keys[:B, :, :self.cache_len + T, :]
+            v = self.values[:B, :, :self.cache_len + T, :]
+
+        # q -> (batch_size, num_heads, num_new_tokens, emb_dim // num_heads)
+        # k -> (batch_size, num_heads, num_tokens , emb_dim // num_heads)
+        # att -> (batch_size, num_heads, num_new_tokens , num_tokens)
+        att = (q @ k.transpose(-2, -1)) / math.sqrt(k.size(-1))
+
+        # Need to change masking logic as T will be 1
+        # after first generation step
+        # causal mask with offset
+        # mask -> (1, 1, num_new_tokens , num_old_tokens+num_new_tokens)
+        mask = self.bias[:, :, self.cache_len:self.cache_len + T, :self.cache_len + T]
+
+        att = att.masked_fill(mask == 0, float('-inf'))
+
+        att = F.softmax(att, dim=-1)
+
+        att = self.attn_dropout(att)
+
+        # att -> (batch_size, num_heads, num_tokens , num_tokens)
+        # v -> (batch_size, num_heads, num_tokens, emb_dim // num_heads)
+        # y -> (batch_size, num_heads, num_tokens, emb_dim // num_heads)
+        y = att @ v
+
+        # y -> (batch_size, num_tokens, emb_dim)
+        y = y.transpose(1, 2).contiguous().view(B, T, C)
+        y = self.resid_dropout(self.c_proj(y))
+
+        if use_cache:
+            self.cache_len += T
+        return y
+
+class Block(nn.Module):
+    def __init__(self, config, device):
+        super().__init__()
+        self.ln_1 = nn.LayerNorm(config.n_embd)
+        self.attn = CausalSelfAttention(config, device)
+        self.ln_2 = nn.LayerNorm(config.n_embd)
+
+        self.mlp = nn.Sequential(
+            nn.Linear(config.n_embd, 4 * config.n_embd),
+            NewGELU(),
+            nn.Linear(4 * config.n_embd, config.n_embd),
+            nn.Dropout(config.resid_pdrop),
+        )
+
+    def forward(self, x, use_cache=False):
+        # MHA
+        attn_out = self.attn(self.ln_1(x), use_cache)
+        x = x + attn_out
+        # MLP
+        x = x + self.mlp(self.ln_2(x))
+        return x
+
+class GPT(nn.Module):
+    def __init__(self, config, device):
+        super().__init__()
+        self.block_size = config.block_size
+        self.current_seq_len = 0
+        self.wte = nn.Embedding(config.vocab_size, config.n_embd)
+        self.wpe = nn.Embedding(config.block_size, config.n_embd)
+        self.drop = nn.Dropout(config.embd_pdrop)
+
+        self.h = nn.ModuleList([Block(config, device) for _ in range(config.n_layer)])
+        self.ln_f = nn.LayerNorm(config.n_embd)
+
+        self.lm_head = nn.Linear(config.n_embd, config.vocab_size, bias=False)
+
+        self.apply(self._init_weights)
+
+    def _init_weights(self, module):
+        if isinstance(module, nn.Linear):
+            nn.init.normal_(module.weight, std=0.02)
+            if module.bias is not None:
+                nn.init.zeros_(module.bias)
+        elif isinstance(module, nn.Embedding):
+            nn.init.normal_(module.weight, std=0.02)
+
+    def forward(self, idx, targets=None, use_cache=False):
+        B, T = idx.size()
+
+        # positional encodings for num_tokens
+        pos = torch.arange(self.current_seq_len, self.current_seq_len + T, device=idx.device).unsqueeze(0)
+        if use_cache:
+            self.current_seq_len += T
+
+        # x_embed = word_embed + pos_embed
+        x = self.wte(idx) + self.wpe(pos)
+        x = self.drop(x)
+
+        # Loop over layers of transformer
+        for i, block in enumerate(self.h):
+            x = block(x, use_cache)
+
+        # final layer norm
+        x = self.ln_f(x)
+        # emb_dim to vocab layer
+        logits = self.lm_head(x)
+
+        loss = None
+        if targets is not None:
+            loss = F.cross_entropy(
+                logits.view(-1, logits.size(-1)),
+                targets.view(-1)
+            )
+
+        return logits, loss
+
+    def init_cache(self):
+        self.current_seq_len = 0
+        for block in self.h:
+            block.attn.cache_len = 0
+            block.attn.keys.zero_()
+            block.attn.values.zero_()
+
+    @torch.no_grad()
+    def generate(self, idx, max_new_tokens, use_cache):
+        if use_cache:
+            self.init_cache()
+        times = []
+        import time
+
+        for _ in range(max_new_tokens):
+            start = time.time()
+            # Set pass tokens(max block size) as context
+            if use_cache and self.current_seq_len != 0:
+                # if we have past kv values, we only need to compute
+                # qkv for the new token
+                logits, _ = self(idx[:, -1:], use_cache=use_cache)
+            else:
+                # Use context to predict next tokens
+                idx_cond = idx[:, -self.block_size:]
+                logits, _ = self(idx_cond, use_cache=use_cache)
+            times.append((time.time()-start)*1000)
+            logits = logits[:, -1, :]
+            probs = F.softmax(logits, dim=-1)
+            # argmax on probabilities
+            idx_next = torch.argmax(probs, dim=-1, keepdim=True)
+            # newly generated token becomes
+            # part of context for next iteration
+            idx = torch.cat((idx, idx_next), dim=1)
+        return idx, times`;
+
+const C={vocab_size:50257,block_size:256,n_layer:4,n_head:4,n_embd:128,seq_len:3,batch_size:1,use_cache:false,gen_step:0};
+
+function readCfg(){
+  C.vocab_size=+$('cfg-vocab').value; C.block_size=+$('cfg-block').value;
+  C.n_layer=+$('cfg-nlayer').value; C.n_head=+$('cfg-nhead').value;
+  C.n_embd=+$('cfg-nembd').value; C.seq_len=+$('cfg-seqlen').value;
+  C.batch_size=+$('cfg-batch').value; C.gen_step=+$('cfg-cachestep').value;
+  const t=$('cfg-text').value.trim();
+  if(t){const n=t.split(/\s+/).length;$('cfg-seqlen').value=n;C.seq_len=n;}
+  if(C.seq_len>C.block_size)C.seq_len=C.block_size;
+}
+function $(id){return document.getElementById(id)}
+
+const P={
+  transformer:{t:'Attention Is All You Need',a:'Vaswani et al., 2017',u:'https://arxiv.org/abs/1706.03762',
+    i:'Introduced the Transformer  -  replacing recurrence with self-attention. The foundational paper behind GPT and all modern LLMs.'},
+  gpt2:{t:'Language Models are Unsupervised Multitask Learners',a:'Radford et al., 2019 (OpenAI)',u:'https://cdn.openai.com/better-language-models/language_models_are_unsupervised_multitask_learners.pdf',
+    i:'GPT-2 showed that a decoder-only transformer trained on next-token prediction learns general language abilities. This code implements that architecture.'},
+  layernorm:{t:'Layer Normalization',a:'Ba, Kiros & Hinton, 2016',u:'https://arxiv.org/abs/1607.06450',
+    i:'LayerNorm normalizes across the feature dimension (not the batch), stabilizing training by keeping inputs at a consistent scale.'},
+  gelu:{t:'Gaussian Error Linear Units (GELUs)',a:'Hendrycks & Gimpel, 2016',u:'https://arxiv.org/abs/1606.08415',
+    i:'GELU is a smooth activation that weights inputs by their magnitude. Unlike ReLU (hard cutoff at 0), GELU lets small negative values through.'},
+  kvcache:{t:'Fast Transformer Decoding: One Write-Head is All You Need',a:'Shazeer, 2019',u:'https://arxiv.org/abs/1911.02150',
+    i:'KV-Cache stores previously computed Key and Value vectors so they aren\'t recomputed at each generation step. Turns O(n²) decoding into O(n) per step.'},
+  embedding:{t:'Efficient Estimation of Word Representations in Vector Space',a:'Mikolov et al., 2013',u:'https://arxiv.org/abs/1301.3781',
+    i:'Word embeddings map discrete tokens to continuous vectors where similar words are nearby. GPT learns these end-to-end during training.'},
+  posenc:{t:'Attention Is All You Need (Section 3.5)',a:'Vaswani et al., 2017',u:'https://arxiv.org/abs/1706.03762',
+    i:'Position embeddings tell the model where each token sits in the sequence. GPT-2 uses learned (lookup table) embeddings. Newer models use RoPE (Rotary Position Embeddings)  -  see Su et al. 2021 "RoFormer" (arxiv.org/abs/2104.09864) which rotates Q/K vectors by their position angle, enabling relative-position awareness and better length generalization.'},
+  residual:{t:'Deep Residual Learning for Image Recognition',a:'He et al., 2015',u:'https://arxiv.org/abs/1512.03385',
+    i:'Residual connections (x + f(x)) let gradients flow directly through the network, enabling training of very deep models.'},
+  softmax:{t:'Attention Is All You Need (Section 3.2.1)',a:'Vaswani et al., 2017',u:'https://arxiv.org/abs/1706.03762',
+    i:'Scaled dot-product attention: scores = QKᵀ/√dₖ, then softmax converts to probabilities. Scaling prevents dot products from growing too large.'}
+};
+
+const CAT_COLORS={embedding:'#84acc9',attention:'#8fb87c',mlp:'#d3a35c',norm:'#b79ccb',residual:'#6f6450',output:'#cf8571',cache:'#cf90b1'};
+const CAT_BG={embedding:'rgba(132,172,201,.10)',attention:'rgba(143,184,124,.10)',mlp:'rgba(211,163,92,.10)',norm:'rgba(183,156,203,.10)',residual:'rgba(111,100,80,.08)',output:'rgba(207,133,113,.09)',cache:'rgba(207,144,177,.10)'};
+
+function lineOf(sub){const i=SRC.indexOf(sub);return i<0?null:SRC.slice(0,i).split('\n').length}
+function L(...subs){return subs.map(lineOf).filter(Number.isInteger)}
+function resolveNodeAnchors(groups){for(const group of Object.values(groups))for(const node of group)node.lines=L(...(node.find||[]));return groups}
+
+function buildNodes(){
+  const B=C.batch_size,E=C.n_embd,H=C.n_head,V=C.vocab_size,d=Math.floor(E/H);
+  const uc=C.use_cache,st=C.gen_step;
+  const T=(uc&&st>0)?1:C.seq_len;
+  const Tkv=uc?(C.seq_len+st):T;
+
+  const pre=[
+    {id:'input',name:'Input Token IDs',cat:'embedding',in:null,out:`(${B}, ${T})`,w:null,
+     find:["def forward(self, idx, targets=None, use_cache=False):","B, T = idx.size()"],desc:'The input to GPT is a batch of token ID sequences. Each token is an integer index into the vocabulary (e.g., "The" → token 464).',
+     tip:'Think of this as a sentence where every word has been replaced by its dictionary page number. The model works with numbers, not words.',paper:P.gpt2},
+    {id:'pos_input',name:'Position Indices',cat:'embedding',in:null,out:`(1, ${T})`,w:`arange(${uc?st:0}…${uc?st+T-1:T-1})`,
+     find:["pos = torch.arange(self.current_seq_len, self.current_seq_len + T, device=idx.device).unsqueeze(0)"],desc:`Creates position indices [${uc?st+'…'+(st+T-1):'0…'+(T-1)}] with torch.arange  -  one integer per token position. This is a separate input path from the token IDs.`,
+     tip:'Before we can look up "where each word sits", we number the positions 0, 1, 2, … These indices feed the position embedding table  -  independently of the words themselves.',paper:P.posenc},
+    {id:'tok_emb',name:'Token Embedding (wte)',cat:'embedding',in:`(${B}, ${T})`,out:`(${B}, ${T}, ${E})`,w:`Table: (${V}, ${E})`,
+     find:["self.wte = nn.Embedding(config.vocab_size, config.n_embd)","x = self.wte(idx) + self.wpe(pos)"],desc:`Looks up each token ID in a learnable embedding table of size (${V}×${E}). Each ID becomes a ${E}-dim vector.`,
+     tip:`A giant lookup table with one row per word. Given a word\'s ID, grab its row  -  ${E} numbers representing what the word "means" to the model.`,paper:P.embedding},
+    {id:'pos_emb',name:'Position Embedding (wpe)',cat:'embedding',in:`(1, ${T})`,out:`(1, ${T}, ${E})`,w:`Table: (${C.block_size}, ${E})`,
+     find:["self.wpe = nn.Embedding(config.block_size, config.n_embd)","x = self.wte(idx) + self.wpe(pos)"],desc:`Looks up the position indices in a learned position table. Each position gets a unique ${E}-dim vector, computed in parallel with the token embeddings.`,
+     tip:'The model doesn\'t inherently know word order. Position embeddings add "I am the 1st/2nd/3rd word" information  -  a separate lookup that runs alongside the token lookup.',paper:P.posenc},
+    {id:'emb_add',name:'Embedding Sum',cat:'embedding',in:`token (${B},${T},${E})  +  pos (1,${T},${E})`,out:`(${B}, ${T}, ${E})`,w:'element-wise +',
+     find:["x = self.wte(idx) + self.wpe(pos)"],desc:'Element-wise addition of the token embeddings and the position embeddings (broadcast over the batch). Each resulting vector now encodes BOTH what the word is and where it sits.',
+     tip:'This ⊕ takes TWO inputs  -  the token embedding (what the word means) and the position embedding (where the word is)  -  and adds them together. That is why two arrows feed into it.',paper:P.transformer},
+    {id:'emb_drop',name:'Embedding Dropout',cat:'residual',in:`(${B}, ${T}, ${E})`,out:`(${B}, ${T}, ${E})`,w:'p = 0.1',
+     find:["self.drop = nn.Dropout(config.embd_pdrop)","x = self.drop(x)"],desc:'Randomly zeros out 10% of embedding values during training to prevent overfitting.',
+     tip:'During training, randomly "erase" some numbers to force the model to be robust. At inference, nothing is erased.',paper:P.gpt2}
+  ];
+
+  const blk=[
+    {id:'ln1',name:'LayerNorm 1',cat:'norm',in:`(${B}, ${T}, ${E})`,out:`(${B}, ${T}, ${E})`,w:`γ, β: (${E},)`,
+     find:["self.ln_1 = nn.LayerNorm(config.n_embd)","attn_out = self.attn(self.ln_1(x), use_cache)"],desc:`Pre-norm: normalizes each token\'s ${E}-dim vector to mean=0, var=1, then applies learnable scale (γ) and shift (β).`,
+     tip:'Before attention, we "standardize" each token\'s numbers so they\'re centered around 0. Without this, numbers can explode or vanish in deep networks.',paper:P.layernorm},
+    {id:'qkv_proj',name:'Q/K/V Projection',cat:'attention',in:`(${B}, ${T}, ${E})`,out:`(${B}, ${T}, ${3*E})`,w:`Linear: (${E}, ${3*E})`,
+     find:["self.c_attn = nn.Linear(config.n_embd, 3 * config.n_embd)","q, k, v = self.c_attn(x).split(self.n_embd, dim=2)"],desc:`Single linear layer produces Query, Key, and Value vectors together as a ${3*E}-dim output, then split into three ${E}-dim pieces.`,
+     tip:'Each token gets 3 "roles": Query = "what am I looking for?", Key = "what do I contain?", Value = "what info do I carry?". One matrix multiply produces all three.',paper:P.transformer},
+    {id:'qkv_split',name:'Split Q, K, V',cat:'attention',in:`(${B}, ${T}, ${3*E})`,out:`3×(${B}, ${T}, ${E})`,w:null,
+     find:["q, k, v = self.c_attn(x).split(self.n_embd, dim=2)"],desc:`Split the combined projection into Q, K, V each of shape (${B}, ${T}, ${E}).`,
+     tip:'We slice the big vector into three equal parts. No math happens here  -  just reorganizing.',paper:P.transformer},
+    {id:'reshape',name:'Reshape to Multi-Head',cat:'attention',in:`(${B}, ${T}, ${E})`,out:`(${B}, ${H}, ${T}, ${d})`,w:null,
+     find:["k = k.view(B, T, self.n_head, C // self.n_head).transpose(1, 2)","q = q.view(B, T, self.n_head, C // self.n_head).transpose(1, 2)","v = v.view(B, T, self.n_head, C // self.n_head).transpose(1, 2)"],desc:`Reshape Q, K, V: (${B},${T},${E}) → (${B},${H},${T},${d}). ${H} heads each see ${d}-dim slices.`,
+     tip:`Instead of one attention looking at all ${E} features, we split into ${H} "heads" each seeing ${d} features. Like ${H} different perspectives reading the same text.`,paper:P.transformer},
+  ];
+  if(C.use_cache){
+    blk.push({id:'kv_cache',name:'KV Cache Update',cat:'cache',plug:true,in:`K,V new: (${B},${H},${T},${d})`,out:`K,V: (${B},${H},${Tkv},${d})`,w:`Cache: (${B},${H},${C.block_size},${d})`,
+     find:["if use_cache:","self.keys[:B, :, self.cache_len:self.cache_len + T, :] = k","self.values[:B, :, self.cache_len:self.cache_len + T, :] = v","k = self.keys[:B, :, :self.cache_len + T, :]","v = self.values[:B, :, :self.cache_len + T, :]"],desc:`Store new K,V at positions [${st}:${st+T}], then read all cached K,V [0:${Tkv}]. Q stays at ${T} tokens while K,V grow.`,
+     tip:st>0?'KV-Cache magic: instead of recomputing keys/values for ALL previous tokens, just look them up from memory. Only the NEW token is computed  -  massive speedup!'
+       :'First pass: cache is empty, so we process all '+T+' tokens and save their K,V for future steps. On subsequent steps, only 1 new token is computed.',paper:P.kvcache});
+  }
+  blk.push(
+    {id:'attn_scores',name:'Q·Kᵀ/√d (Attention Scores)',cat:'attention',in:`Q:(${B},${H},${T},${d}) × Kᵀ:(${B},${H},${d},${Tkv})`,out:`(${B}, ${H}, ${T}, ${Tkv})`,w:`scale = 1/√${d} = ${(1/Math.sqrt(d)).toFixed(4)}`,
+     find:["att = (q @ k.transpose(-2, -1)) / math.sqrt(k.size(-1))"],desc:`Matrix multiply Q×Kᵀ gives a (${T}×${Tkv}) score matrix per head. Divide by √${d}=${Math.sqrt(d).toFixed(1)} to prevent large values.`,
+     tip:`Each query "asks" every key "how relevant are you?" via dot product. Higher score = more relevant. Scaling by √${d} prevents softmax from becoming too peaked.`,paper:P.softmax},
+    {id:'causal_mask',name:'Causal Mask',cat:'attention',in:`(${B}, ${H}, ${T}, ${Tkv})`,out:`(${B}, ${H}, ${T}, ${Tkv})`,w:`mask: (1,1,${T},${Tkv})`,
+     find:["mask = self.bias[:, :, self.cache_len:self.cache_len + T, :self.cache_len + T]","att = att.masked_fill(mask == 0, float('-inf'))"],desc:`Lower-triangular mask: future positions → -∞ → 0 after softmax. Token i can only attend to positions ≤ i.${uc&&st>0?' Mask offset to include '+Tkv+' cached positions.':''}`,
+     tip:'This makes GPT "autoregressive"  -  each word only looks at words before it, never ahead. Like reading left-to-right: you can\'t peek at what comes next.',paper:P.transformer},
+    {id:'attn_softmax',name:'Softmax',cat:'attention',in:`(${B}, ${H}, ${T}, ${Tkv})`,out:`(${B}, ${H}, ${T}, ${Tkv})`,w:null,
+     find:["att = F.softmax(att, dim=-1)"],desc:'Converts raw scores to probabilities (sum to 1.0 per query). Masked positions (-∞) become exactly 0.',
+     tip:'Turns raw scores into percentages. If scores are [2.1, 0.5, -∞, -∞], softmax gives [0.83, 0.17, 0, 0]  -  mostly "pays attention" to token 1.',paper:P.softmax},
+    {id:'attn_drop',name:'Attention Dropout',cat:'residual',in:`(${B}, ${H}, ${T}, ${Tkv})`,out:`(${B}, ${H}, ${T}, ${Tkv})`,w:'p = 0.1',
+     find:["att = self.attn_dropout(att)"],desc:'Drops 10% of attention weights during training. Prevents over-reliance on specific token relationships.',
+     tip:'During training, some attention connections are randomly cut. Makes the model more robust.',paper:P.transformer},
+    {id:'attn_v',name:'Attention × Value',cat:'attention',in:`(${B},${H},${T},${Tkv}) × (${B},${H},${Tkv},${d})`,out:`(${B}, ${H}, ${T}, ${d})`,w:null,
+     find:["y = att @ v"],desc:'Multiply attention weights by Value vectors. Each position gets a weighted average of all value vectors.',
+     tip:'The attention probabilities say "how much to look at each word." We blend all Value vectors with those weights. Like: "take 83% from word 1, 17% from word 2."',paper:P.transformer},
+    {id:'head_merge',name:'Merge Heads + Project',cat:'attention',in:`(${B}, ${H}, ${T}, ${d})`,out:`(${B}, ${T}, ${E})`,w:`Linear: (${E}, ${E})`,
+     find:["y = y.transpose(1, 2).contiguous().view(B, T, C)","y = self.resid_dropout(self.c_proj(y))"],desc:`Concatenate ${H} heads into (${E})-dim vector, then linear projection to mix information across heads.`,
+     tip:`Glue all ${H} heads\' outputs side by side, then pass through a linear layer. This lets the model combine insights from different "perspectives."`,paper:P.transformer},
+    {id:'resid1',name:'Residual Add 1',cat:'residual',in:`(${B},${T},${E}) + (${B},${T},${E})`,out:`(${B}, ${T}, ${E})`,w:null,
+     find:["x = x + attn_out"],desc:'Add attention output back to the original input. Skip connection preserves original information.',
+     tip:'x + attention(x) means: ADD new insights to the original, don\'t replace it. Without this, deep networks can\'t learn  -  the original signal gets lost.',paper:P.residual},
+    {id:'ln2',name:'LayerNorm 2',cat:'norm',in:`(${B}, ${T}, ${E})`,out:`(${B}, ${T}, ${E})`,w:`γ, β: (${E},)`,
+     find:["self.ln_2 = nn.LayerNorm(config.n_embd)","x = x + self.mlp(self.ln_2(x))"],desc:'Second layer normalization before the MLP. Same as LN1.',
+     tip:'Another standardization step  -  keeps numbers well-behaved before the next transformation.',paper:P.layernorm},
+    {id:'mlp_up',name:'MLP Expand (Linear ↑)',cat:'mlp',in:`(${B}, ${T}, ${E})`,out:`(${B}, ${T}, ${4*E})`,w:`Linear: (${E}, ${4*E})`,
+     find:["nn.Linear(config.n_embd, 4 * config.n_embd),"],desc:`Expand from ${E} to ${4*E} dimensions. Wider space lets the network learn complex feature combinations.`,
+     tip:`After attention figured out WHICH words are related, the MLP processes each word individually. It expands to 4×  -  like unfolding a compressed file to work on the details.`,paper:P.transformer},
+    {id:'gelu',name:'GELU Activation',cat:'mlp',in:`(${B}, ${T}, ${4*E})`,out:`(${B}, ${T}, ${4*E})`,w:null,
+     find:["def forward(self, x):","return 0.5 * x * (1.0 + torch.tanh(","math.sqrt(2.0 / math.pi) * (x + 0.044715 * x**3)","))","NewGELU(),"],desc:'Gaussian Error Linear Unit: smooth non-linear activation. Unlike ReLU (hard cutoff), GELU smoothly dampens small negatives.',
+     tip:'Without non-linearity, stacking linear layers = one big linear layer (useless!). GELU decides which signals to amplify vs. suppress  -  the network\'s "decision gate."',paper:P.gelu},
+    {id:'mlp_down',name:'MLP Compress (Linear ↓)',cat:'mlp',in:`(${B}, ${T}, ${4*E})`,out:`(${B}, ${T}, ${E})`,w:`Linear: (${4*E}, ${E})`,
+     find:["nn.Linear(4 * config.n_embd, config.n_embd),"],desc:`Project back from ${4*E} to ${E} dimensions. Expand→activate→compress is the "bottleneck" pattern.`,
+     tip:'Fold back to original size. The expand→activate→compress pattern refines each token\'s information independently.',paper:P.transformer},
+    {id:'mlp_drop',name:'MLP Dropout',cat:'residual',in:`(${B}, ${T}, ${E})`,out:`(${B}, ${T}, ${E})`,w:'p = 0.1',
+     find:["nn.Dropout(config.resid_pdrop),"],desc:'Dropout after MLP. Regularization during training.',
+     tip:'Randomly turn off 10% of values during training so the model doesn\'t memorize the training data.',paper:P.gpt2},
+    {id:'resid2',name:'Residual Add 2',cat:'residual',in:`(${B},${T},${E}) + (${B},${T},${E})`,out:`(${B}, ${T}, ${E})`,w:null,
+     find:["x = x + self.mlp(self.ln_2(x))"],desc:'Add MLP output back to its input. Second skip connection in the block.',
+     tip:'Again: add new insights (from MLP) to what we had. Two residual connections per block keep the gradient highway open.',paper:P.residual}
+  );
+
+  const post=[
+    {id:'ln_f',name:'Final LayerNorm',cat:'norm',in:`(${B}, ${T}, ${E})`,out:`(${B}, ${T}, ${E})`,w:`γ, β: (${E},)`,
+     find:["self.ln_f = nn.LayerNorm(config.n_embd)","x = self.ln_f(x)"],desc:'Final normalization after all transformer blocks.',
+     tip:'One last standardization before converting back to word probabilities.',paper:P.layernorm},
+    {id:'lm_head',name:'Language Model Head',cat:'output',in:`(${B}, ${T}, ${E})`,out:`(${B}, ${T}, ${V})`,w:`Linear: (${E}, ${V}) no bias`,
+     find:["self.lm_head = nn.Linear(config.n_embd, config.vocab_size, bias=False)","logits = self.lm_head(x)"],desc:`Project from ${E}-dim hidden space to ${V}-dim vocabulary. Each position gets a raw score for every word.`,
+     tip:`Go from ${E} internal features back to ${V} possible next words. This giant matrix multiply produces a "score" for every word  -  higher = more likely.`,paper:P.gpt2},
+    {id:'final_out',name:'Softmax + Argmax',cat:'output',in:`(${B}, ${T}, ${V})`,out:`next token: (${B}, 1)`,w:null,
+     find:["probs = F.softmax(logits, dim=-1)","idx_next = torch.argmax(probs, dim=-1, keepdim=True)"],desc:`Softmax converts logits to probabilities over ${V} words, then argmax picks the most likely next token.`,
+     tip:'Softmax turns scores into probabilities (sum to 1.0). Then pick the highest-probability word  -  that\'s the model\'s prediction for the next word!',paper:P.gpt2}
+  ];
+  return resolveNodeAnchors({pre,blk,post});
+}
+
+let lineMap={},allNodes=[];
+function rebuildLineMap(){
+  const nd=buildNodes();
+  allNodes=[...nd.pre,...nd.blk,...nd.post];
+  lineMap={};
+  for(const n of allNodes){
+    if(!n.lines)continue;
+    for(const l of n.lines){if(!lineMap[l])lineMap[l]=[];lineMap[l].push(n.id);}
+  }
+}
+
+function highlightPy(line){
+  const esc=c=>c.replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;');
+  const tokens=[];
+  let i=0;
+  while(i<line.length){
+    if(line[i]==='#'){tokens.push({type:'cmt',text:esc(line.slice(i))});break;}
+    if(line.slice(i,i+3)==='"""'||line.slice(i,i+3)==="'''"){
+      const q=line.slice(i,i+3);let j=i+3;const end=line.indexOf(q,j);
+      j=end>=0?end+3:line.length;
+      tokens.push({type:'str',text:esc(line.slice(i,j))});i=j;continue;
+    }
+    if(line[i]==='"'||line[i]==="'"){
+      const q=line[i];let j=i+1;
+      while(j<line.length&&line[j]!==q){if(line[j]==='\\')j++;j++;}
+      j=Math.min(j+1,line.length);
+      tokens.push({type:'str',text:esc(line.slice(i,j))});i=j;continue;
+    }
+    if(line[i]==='@'&&/\w/.test(line[i+1]||'')){
+      let j=i+1;while(j<line.length&&/\w/.test(line[j]))j++;
+      tokens.push({type:'dec',text:esc(line.slice(i,j))});i=j;continue;
+    }
+    if(/[a-zA-Z_]/.test(line[i])){
+      let j=i;while(j<line.length&&/\w/.test(line[j]))j++;
+      const w=line.slice(i,j);
+      const KW=new Set(['class','def','return','if','elif','else','for','while','import','from','as','self','super','assert','None','True','False','not','and','or','in','is','with','yield','raise','try','except','finally','pass','break','continue','lambda','global','nonlocal','del']);
+      const BI=new Set(['print','len','range','type','int','float','str','list','dict','tuple','set','enumerate','zip','map','filter','isinstance','hasattr','getattr','setattr']);
+      if(w==='self')tokens.push({type:'self',text:w});
+      else if(KW.has(w))tokens.push({type:'kw',text:w});
+      else if(BI.has(w))tokens.push({type:'bi',text:w});
+      else tokens.push({type:'id',text:esc(w)});
+      i=j;continue;
+    }
+    if(/\d/.test(line[i])){
+      let j=i;while(j<line.length&&/[\d.eE+\-]/.test(line[j]))j++;
+      tokens.push({type:'num',text:esc(line.slice(i,j))});i=j;continue;
+    }
+    tokens.push({type:'',text:esc(line[i])});i++;
+  }
+  let html='';
+  for(let t=0;t<tokens.length;t++){
+    const tk=tokens[t];
+    if(tk.type==='id'&&t>0){
+      const prev=tokens.slice(0,t).reverse().find(x=>x.type!=='');
+      if(prev&&prev.type==='kw'&&prev.text==='def'){tk.type='fn';}
+      if(prev&&prev.type==='kw'&&prev.text==='class'){tk.type='cls';}
+    }
+    if(tk.type)html+=`<span class="${tk.type}">${tk.text}</span>`;
+    else html+=tk.text;
+  }
+  return html;
+}
+
+let activeLineEl=null;
+function renderCode(){
+  rebuildLineMap();
+  rebuildVarMap();
+  const panel=$('code-panel');
+  const lines=SRC.split('\n');
+  const lineOf=sub=>{const i=SRC.indexOf(sub);return i<0?null:SRC.slice(0,i).split('\n').length};
+  const keyFrom=lineOf('self.keys[:B, :, self.cache_len:self.cache_len + T, :] = k');
+  const keyTo=lineOf('v = self.values[:B, :, :self.cache_len + T, :]');
+  let html='';
+  lines.forEach((l,i)=>{
+    const n=i+1;
+    const mapped=!!lineMap[n];
+    const hasVars=!!lineVarMap[n];
+    const extra=mapped?' mapped':(hasVars?' any-line':'');
+    if(n===keyFrom)html+='<div class="keyblock"><div class="keyblock-label">◆ KV CACHE READ / WRITE</div>';
+    html+=`<div class="code-line${extra}" data-line="${n}"><span class="line-no">${n}</span>${highlightPy(l)||' '}</div>`;
+    if(n===keyTo)html+='</div>';
+  });
+  panel.innerHTML=html;
+  panel.querySelectorAll('.code-line.mapped, .code-line.any-line').forEach(el=>{
+    el.addEventListener('click',()=>{
+      const ln=+el.dataset.line;
+      if(activeLineEl)activeLineEl.classList.remove('active');
+      el.classList.add('active');
+      activeLineEl=el;
+      const ids=lineMap[ln];
+      if(ids&&ids.length)selectNode(ids[0],ln);
+      renderVarInspector(ln);
+    });
+  });
+}
+
+const NW=250,BW=224,NH=66,NG=15,ML=30,MT=44,MB=26,CX=272,BRANCH_OFF=126;
+const SERIF="'Iowan Old Style','Palatino Linotype',Palatino,Georgia,'Times New Roman',serif";
+const ADDER_R=21;
+const ADDER_IDS=new Set(['emb_add','resid1','resid2']);
+const SVG_NS='http://www.w3.org/2000/svg';
+let diagramNodes=[],selectedNodeId=null;
+let flowParent={},flowChildren={};
+
+function svgEl(tag,attrs){
+  const el=document.createElementNS(SVG_NS,tag);
+  for(const[k,v]of Object.entries(attrs||{}))el.setAttribute(k,v);
+  return el;
+}
+
+function renderDiagram(){
+  const nd=buildNodes();
+  allNodes=[...nd.pre,...nd.blk,...nd.post];
+  const byId={}; allNodes.forEach(n=>byId[n.id]=n);
+  const area=$('diagram-area');
+  const placeholder=$('diagram-placeholder');
+
+  let oldSvg=$('diagram-svg'); if(oldSvg)oldSvg.remove();
+  placeholder.style.display='none';
+
+  const svg=svgEl('svg',{id:'diagram-svg',xmlns:SVG_NS});
+  svg.style.display='block'; svg.style.margin='24px auto';
+  area.appendChild(svg);
+
+  const pos={};
+  let y=MT;
+  function place(id,cx,w){
+    const isAdder=ADDER_IDS.has(id);
+    const h=isAdder?(ADDER_R*2+10):NH;
+    pos[id]={node:byId[id],x:cx-w/2,y,w,h,cx,isAdder};
+    return h;
+  }
+  const rowSingle=(id,w=NW)=>{ const h=place(id,CX,w); y+=h+NG; };
+  const rowPair=(l,r)=>{ const h=Math.max(place(l,CX-BRANCH_OFF,BW),place(r,CX+BRANCH_OFF,BW)); y+=h+NG; };
+
+  nd.post.slice().reverse().forEach(n=>rowSingle(n.id));
+  y+=8; const blkStartY=y; y+=16;
+  nd.blk.slice().reverse().forEach(n=>rowSingle(n.id,NW-14));
+  y+=6; const blkEndY=y; y+=NG+6;
+  rowSingle('emb_drop');
+  rowSingle('emb_add');
+  rowPair('tok_emb','pos_emb');
+  rowPair('input','pos_input');
+
+  const totalW=CX+BRANCH_OFF+BW/2+ML;
+  const totalH=y+MB;
+  svg.setAttribute('width',totalW); svg.setAttribute('height',totalH);
+  svg.setAttribute('viewBox',`0 0 ${totalW} ${totalH}`);
+  svg.setAttribute('preserveAspectRatio','xMidYMin meet');
+  svg.style.maxWidth=totalW+'px'; svg.style.width='100%';
+
+  diagramNodes=allNodes.filter(n=>pos[n.id]).map(n=>{
+    const p=pos[n.id];
+    return {...n,x:p.x,y:p.y,w:p.w,h:p.h,cx:p.cx,isAdder:p.isAdder,wtext:n.w};
+  });
+
+  const defs=svgEl('defs');
+  const mk=(id,fill)=>{const m=svgEl('marker',{id,viewBox:'0 0 10 10',refX:'9',refY:'5',markerWidth:'6',markerHeight:'6',orient:'auto'});m.appendChild(svgEl('path',{d:'M 0 0 L 10 5 L 0 10 z',fill}));defs.appendChild(m);};
+  mk('arr','#8a7d66'); mk('arr-resid','#b79ccb');
+  svg.appendChild(defs);
+
+  if(nd.blk.length>0){
+    const gx=CX-NW/2-6, gw=NW+12;
+    svg.appendChild(svgEl('rect',{x:gx,y:blkStartY,width:gw,height:blkEndY-blkStartY,rx:'14',ry:'14',
+      fill:'rgba(88,166,255,.02)',stroke:'#3a3023','stroke-dasharray':'8 5','stroke-width':'1'}));
+    const pillW=168, pillX=CX-pillW/2, pillY=blkStartY-10;
+    svg.appendChild(svgEl('rect',{x:pillX,y:pillY,width:pillW,height:20,rx:'10',fill:'#1e1811',stroke:'#3a3023','stroke-width':'1'}));
+    const pt=svgEl('text',{x:CX,y:pillY+14,'text-anchor':'middle','font-family':SERIF,'font-size':'10.5','font-weight':'700',fill:'#b1a487'});
+    pt.textContent=`Transformer Block × ${C.n_layer}`;
+    svg.appendChild(pt);
+  }
+
+  const blkIds=nd.blk.map(n=>n.id);
+  const flow=[
+    ['input','tok_emb'],['pos_input','pos_emb'],
+    ['tok_emb','emb_add'],['pos_emb','emb_add'],
+    ['emb_add','emb_drop'],['emb_drop',blkIds[0]]
+  ];
+  for(let i=0;i<blkIds.length-1;i++)flow.push([blkIds[i],blkIds[i+1]]);
+  flow.push([blkIds[blkIds.length-1],'ln_f'],['ln_f','lm_head'],['lm_head','final_out']);
+  const skips=[['ln1','resid1'],['ln2','resid2']];
+
+  flowParent={}; flowChildren={};
+  for(const [f,t] of flow){ if(!(t in flowParent))flowParent[t]=f; (flowChildren[f]=flowChildren[f]||[]).push({id:t,kind:'flow'}); }
+  for(const [f,t] of skips){ (flowChildren[f]=flowChildren[f]||[]).push({id:t,kind:'skip'}); }
+
+  const rightPt=p=> p.isAdder?{x:p.cx+ADDER_R,y:p.y+p.h/2}:{x:p.x+p.w,y:p.y+p.h/2};
+
+  const parentCount={};
+  for(const [,t] of flow){ parentCount[t]=(parentCount[t]||0)+1; }
+
+  flow.forEach(([f,t])=>{
+    const pf=pos[f], pt=pos[t]; if(!pf||!pt)return;
+    let x1=pf.cx, y1=pf.isAdder?(pf.y+pf.h/2-ADDER_R):pf.y;
+    let x2=pt.cx, y2=pt.isAdder?(pt.y+pt.h/2+ADDER_R):(pt.y+pt.h);
+    if(pt.isAdder && parentCount[t]>1){
+      x2 = pf.cx<pt.cx ? pt.cx-8 : (pf.cx>pt.cx ? pt.cx+8 : pt.cx);
+    }
+    svg.appendChild(svgEl('line',{x1,y1,x2,y2,stroke:'#463a2c','stroke-width':'1.6','marker-end':'url(#arr)'}));
+    const src=pf.node;
+    if(src && src.out){
+      let s=src.out; if(s.length>22)s=s.slice(0,21)+'…';
+      const lx=pf.isAdder?(pf.cx+ADDER_R+6):(pf.cx+7), ly=pf.isAdder?(pf.y+pf.h/2+16):(pf.y-6);
+      const lbl=svgEl('text',{x:lx,y:ly,'font-family':'monospace','font-size':'8.5',fill:'#8a7d66'});
+      lbl.classList.add('edge-label'); lbl.textContent=s;
+      svg.appendChild(lbl);
+    }
+  });
+
+  skips.forEach(([f,t])=>{
+    const pf=pos[f], pt=pos[t]; if(!pf||!pt)return;
+    const a=rightPt(pf), b=rightPt(pt), off=34;
+    svg.appendChild(svgEl('path',{d:`M${a.x},${a.y} C${a.x+off},${a.y} ${b.x+off},${b.y} ${b.x},${b.y}`,
+      fill:'none',stroke:'#b79ccb','stroke-dasharray':'5 3','stroke-width':'1.3','marker-end':'url(#arr-resid)'}));
+    const lbl=svgEl('text',{x:Math.max(a.x,b.x)+off+4,y:(a.y+b.y)/2,'font-family':'monospace','font-size':'8.5',fill:'#b79ccb','dominant-baseline':'middle'});
+    lbl.classList.add('edge-label'); lbl.textContent='skip: x';
+    svg.appendChild(lbl);
+  });
+
+  diagramNodes.forEach(n=>{
+    const g=svgEl('g',{'data-id':n.id,transform:`translate(${n.x},${n.y})`});
+    g.classList.add('node-group');
+    if(n.plug)g.classList.add('plug');
+    if(n.id===selectedNodeId)g.classList.add('active');
+
+    if(n.isAdder){
+      const cx=n.w/2, cy=n.h/2;
+      const circle=svgEl('circle',{cx,cy,r:ADDER_R,fill:CAT_BG[n.cat]||'rgba(72,79,88,.06)',stroke:CAT_COLORS[n.cat]||'#484f58','stroke-width':'2.2'});
+      circle.classList.add('adder-circle','node-rect');
+      g.appendChild(circle);
+      const hLen=10;
+      g.appendChild(svgEl('line',{x1:cx-hLen,y1:cy,x2:cx+hLen,y2:cy,stroke:'#ece1cd','stroke-width':'2.6','stroke-linecap':'round'}));
+      g.appendChild(svgEl('line',{x1:cx,y1:cy-hLen,x2:cx,y2:cy+hLen,stroke:'#ece1cd','stroke-width':'2.6','stroke-linecap':'round'}));
+      const label=svgEl('text',{x:cx+ADDER_R+9,y:cy-3,'font-family':SERIF,'font-size':'10.5','font-weight':'600',fill:'#ece1cd'});
+      label.textContent=n.name; g.appendChild(label);
+      if(n.out){
+        const shape=svgEl('text',{x:cx+ADDER_R+9,y:cy+10,'font-family':'monospace','font-size':'9',fill:'#b1a487'});
+        shape.textContent='→ '+n.out; g.appendChild(shape);
+      }
+    } else {
+      const rect=svgEl('rect',{width:n.w,height:n.h,rx:'8',ry:'8',fill:CAT_BG[n.cat]||'rgba(72,79,88,.06)',stroke:CAT_COLORS[n.cat]||'#484f58','stroke-width':'1.5'});
+      rect.classList.add('node-rect'); g.appendChild(rect);
+      const title=svgEl('text',{x:'11',y:'22','font-family':SERIF,'font-size':'11.5','font-weight':'600',fill:'#ece1cd'});
+      title.textContent=n.name; g.appendChild(title);
+      if(n.plug){const plug=svgEl('text',{x:n.w-10,y:'14','text-anchor':'end','font-family':'monospace','font-size':'8',fill:'#cf90b1','font-weight':'700'});plug.textContent='◆ PLUG-IN';g.appendChild(plug);}
+      if(n.out){
+        const shape=svgEl('text',{x:'11',y:'40','font-family':'monospace','font-size':'10',fill:'#b1a487'});
+        shape.textContent='→ '+n.out; g.appendChild(shape);
+      }
+      if(n.wtext){
+        const wt=svgEl('text',{x:'11',y:'54','font-family':'monospace','font-size':'9',fill:'#8a7d66'});
+        wt.textContent=n.wtext; g.appendChild(wt);
+      }
+    }
+
+    g.addEventListener('click',()=>{
+      selectNode(n.id);
+      if(n.lines&&n.lines.length)highlightCodeLine(n.lines[0]);
+    });
+    svg.appendChild(g);
+  });
+}
+
+function selectNode(nodeId,fromLine){
+  selectedNodeId=nodeId;
+  document.querySelectorAll('.node-group').forEach(g=>{
+    g.classList.toggle('active',g.getAttribute('data-id')===nodeId);
+  });
+  const gEl=document.querySelector(`.node-group[data-id="${nodeId}"]`);
+  if(gEl)gEl.scrollIntoView({behavior:'smooth',block:'center'});
+
+  animateFlow(nodeId);
+
+  const node=allNodes.find(n=>n.id===nodeId);
+  if(node){
+    renderDetail(node);
+    if(node.lines&&node.lines.length) renderVarInspector(node.lines[0]);
+  }
+}
+
+function highlightCodeLine(lineNum){
+  if(activeLineEl)activeLineEl.classList.remove('active');
+  const el=document.querySelector(`.code-line[data-line="${lineNum}"]`);
+  if(el){el.classList.add('active');activeLineEl=el;el.scrollIntoView({behavior:'smooth',block:'center'});}
+}
+
+function renderDetail(node){
+  const card=$('detail-card');
+  const cc=CAT_COLORS[node.cat]||'#484f58';
+  let paperHtml='';
+  if(node.paper){
+    paperHtml=`<div class="detail-section" style="grid-column:1/-1"><h3>📚 Read the Paper</h3>
+      <div class="paper-ref"><div class="pt"><a href="${node.paper.u}" target="_blank" rel="noopener noreferrer">${node.paper.t}</a></div>
+      <div class="pa">${node.paper.a}</div><div class="pi">${node.paper.i}</div></div></div>`;
+  }
+
+  const kids=flowChildren[node.id]||[];
+  let usedByHtml='';
+  if(kids.length){
+    const items=kids.map(k=>{
+      const kn=allNodes.find(n=>n.id===k.id)||{name:k.id,lines:[]};
+      const cls=k.kind==='skip'?'val wt':'val out';
+      const sfx=k.kind==='skip'?' (skip / residual)':'';
+      return `<span class="${cls}" style="cursor:pointer" onclick="selectNode('${k.id}');highlightCodeLine(${(kn.lines||[])[0]||0})">${kn.name}${sfx} →</span>`;
+    }).join(' ');
+    usedByHtml=`<div class="detail-section"><h3>📤 Output Used By</h3>${items}</div>`;
+  }else{
+    usedByHtml=`<div class="detail-section"><h3>📤 Output</h3><span class="val out">Final output (returned to caller)</span></div>`;
+  }
+
+  card.innerHTML=`<div class="detail-header">
+    <div class="dot" style="background:${cc}"></div>
+    <h2>${node.name}${node.cat==='cache'?'<span class="cache-badge">KV-CACHE</span>':''}</h2>
+    ${node.lines?`<span class="line-ref">Lines ${node.lines.join(', ')}</span>`:''}
+  </div>
+  <div class="detail-body">
+    <div class="detail-top">
+      <div class="detail-section"><h3>🎯 What it does (beginner)</h3><p>${node.tip}</p></div>
+      <div class="detail-section"><h3>📐 Tensor Shapes</h3>
+        ${node.in?`<div class="val in">In: ${node.in}</div><br>`:''}
+        <div class="val out">Out: ${node.out}</div>
+        ${node.w?`<br><div class="val wt">Weights: ${node.w}</div>`:''}
+      </div>
+      ${usedByHtml}
+    </div>
+    <div class="detail-section"><h3>🔧 Technical Detail</h3><p>${node.desc}</p></div>
+    ${paperHtml}
+  </div>`;
+}
+
+function animateFlow(targetId){
+  const svg=$('diagram-svg');
+  if(!svg)return;
+  svg.querySelectorAll('.flow-dot').forEach(d=>d.remove());
+
+  const chain=[]; let cur=targetId, guard=0;
+  while(cur && guard++<300){ chain.push(cur); cur=flowParent[cur]; }
+  chain.reverse();
+  if(chain.length<2)return;
+
+  const coords=chain.map(id=>{
+    const n=diagramNodes.find(x=>x.id===id);
+    return n?{x:n.cx!=null?n.cx:n.x+n.w/2,y:n.y+n.h/2}:null;
+  }).filter(Boolean);
+  if(coords.length<2)return;
+
+  const dot=svgEl('circle',{r:'4',cx:coords[0].x,cy:coords[0].y,fill:'#c9a75d'});
+  dot.classList.add('flow-dot');
+  dot.style.filter='drop-shadow(0 0 4px #c9a75d)';
+  svg.appendChild(dot);
+
+  let step=0;
+  const dur=Math.min(1200,coords.length*100);
+  const stepDur=dur/coords.length;
+
+  function move(){
+    step++;
+    if(step>=coords.length){
+      dot.style.transition='opacity .3s';
+      dot.style.opacity='0';
+      setTimeout(()=>dot.remove(),300);
+      return;
+    }
+    const c=coords[step];
+    dot.style.transition=`cx ${stepDur}ms linear, cy ${stepDur}ms linear`;
+    dot.setAttribute('cx',c.x);
+    dot.setAttribute('cy',c.y);
+    setTimeout(move,stepDur);
+  }
+  setTimeout(move,50);
+}
+
+function buildVarMap(){
+  const B=C.batch_size,E=C.n_embd,H=C.n_head,V=C.vocab_size,d=Math.floor(E/H);
+  const uc=C.use_cache,st=C.gen_step;
+  const T=(uc&&st>0)?1:C.seq_len;
+  const Tkv=uc?(C.seq_len+st):T;
+  const BS=C.block_size;
+
+  return [
+    {name:'config.vocab_size',shape:`${V}`,desc:'Number of unique tokens in vocabulary',find:["vocab_size = 50257"],lines:L("vocab_size = 50257")},
+    {name:'config.block_size',shape:`${BS}`,desc:'Maximum sequence length (context window)',find:["block_size = 256"],lines:L("block_size = 256")},
+    {name:'config.n_layer',shape:`${C.n_layer}`,desc:'Number of transformer blocks',find:["n_layer = 4"],lines:L("n_layer = 4")},
+    {name:'config.n_head',shape:`${H}`,desc:'Number of attention heads',find:["n_head = 4"],lines:L("n_head = 4")},
+    {name:'config.n_embd',shape:`${E}`,desc:'Embedding dimension (hidden size)',find:["n_embd = 128"],lines:L("n_embd = 128")},
+    {name:'config.embd_pdrop',shape:'0.1',desc:'Dropout rate for embeddings',find:["embd_pdrop = 0.1"],lines:L("embd_pdrop = 0.1")},
+    {name:'config.resid_pdrop',shape:'0.1',desc:'Dropout rate for residual connections',find:["resid_pdrop = 0.1"],lines:L("resid_pdrop = 0.1")},
+    {name:'config.attn_pdrop',shape:'0.1',desc:'Dropout rate for attention weights',find:["attn_pdrop = 0.1"],lines:L("attn_pdrop = 0.1")},
+
+    {name:'x (gelu input)',shape:`(${B}, ${T}, ${4*E})`,desc:'Input tensor to GELU activation function',find:["def forward(self, x):"],lines:L("def forward(self, x):")},
+    {name:'gelu(x)',shape:`(${B}, ${T}, ${4*E})`,desc:'GELU output: 0.5·x·(1+tanh(√(2/π)·(x+0.044715·x³)))',find:["return 0.5 * x * (1.0 + torch.tanh(","math.sqrt(2.0 / math.pi) * (x + 0.044715 * x**3)","))"],lines:L("return 0.5 * x * (1.0 + torch.tanh(","math.sqrt(2.0 / math.pi) * (x + 0.044715 * x**3)","))")},
+
+    {name:'self.n_head',shape:`${H}`,desc:'Number of attention heads stored in the module',find:["self.n_head = config.n_head"],lines:L("self.n_head = config.n_head")},
+    {name:'self.n_embd',shape:`${E}`,desc:'Embedding dimension stored in the module',find:["self.n_embd = config.n_embd"],lines:L("self.n_embd = config.n_embd")},
+    {name:'self.c_attn',shape:`Linear(${E}, ${3*E})`,desc:'Combined Q/K/V projection layer  -  one matrix multiply produces all three',find:["self.c_attn = nn.Linear(config.n_embd, 3 * config.n_embd)"],lines:L("self.c_attn = nn.Linear(config.n_embd, 3 * config.n_embd)")},
+    {name:'self.c_proj',shape:`Linear(${E}, ${E})`,desc:'Output projection after multi-head attention',find:["self.c_proj = nn.Linear(config.n_embd, config.n_embd)"],lines:L("self.c_proj = nn.Linear(config.n_embd, config.n_embd)")},
+    {name:'self.attn_dropout',shape:'Dropout(0.1)',desc:'Dropout layer applied to attention weights during training',find:["self.attn_dropout = nn.Dropout(config.attn_pdrop)"],lines:L("self.attn_dropout = nn.Dropout(config.attn_pdrop)")},
+    {name:'self.resid_dropout',shape:'Dropout(0.1)',desc:'Dropout layer applied to the projected output',find:["self.resid_dropout = nn.Dropout(config.resid_pdrop)"],lines:L("self.resid_dropout = nn.Dropout(config.resid_pdrop)")},
+    {name:'self.bias (causal mask)',shape:`(1, 1, ${BS}, ${BS})`,desc:'Lower-triangular causal mask  -  prevents attending to future tokens',find:["self.register_buffer(","\"bias\",","torch.tril(torch.ones(config.block_size, config.block_size))",".view(1, 1, config.block_size, config.block_size)"],lines:L("self.register_buffer(","\"bias\",","torch.tril(torch.ones(config.block_size, config.block_size))",".view(1, 1, config.block_size, config.block_size)")},
+    {name:'self.keys (cache)',shape:`(${C.batch_size}, ${H}, ${BS}, ${d})`,desc:'Key cache tensor  -  stores previously computed key vectors for efficient generation',find:["self.keys = torch.zeros(","(self.max_batch_size, self.n_head, self.block_size, self.n_embd // self.n_head),","device=device"],lines:L("self.keys = torch.zeros(","(self.max_batch_size, self.n_head, self.block_size, self.n_embd // self.n_head),","device=device")},
+    {name:'self.values (cache)',shape:`(${C.batch_size}, ${H}, ${BS}, ${d})`,desc:'Value cache tensor  -  stores previously computed value vectors for efficient generation',find:["self.values = torch.zeros(","(self.max_batch_size, self.n_head, self.block_size, self.n_embd // self.n_head),","device=device"],lines:L("self.values = torch.zeros(","(self.max_batch_size, self.n_head, self.block_size, self.n_embd // self.n_head),","device=device")},
+    {name:'self.cache_len',shape:'int',desc:'Current number of cached tokens  -  incremented each generation step',find:["self.cache_len = 0"],lines:L("self.cache_len = 0")},
+
+    {name:'x (attn input)',shape:`(${B}, ${T}, ${E})`,desc:'Input to attention: batch of token embeddings',find:["# x -> (batch_size, num_new_tokens, emb_dim)"],lines:L("# x -> (batch_size, num_new_tokens, emb_dim)")},
+    {name:'B',shape:`${B}`,desc:'Batch size  -  number of sequences processed in parallel',find:["B, T, C = x.size()"],lines:L("B, T, C = x.size()")},
+    {name:'T',shape:`${T}`,desc:'Sequence length  -  number of tokens in this forward pass'+(uc&&st>0?' (=1 in cached generation)':''),find:["B, T, C = x.size()"],lines:L("B, T, C = x.size()")},
+    {name:'C (channels)',shape:`${E}`,desc:'Channel/embedding dimension (same as n_embd)',find:["B, T, C = x.size()"],lines:L("B, T, C = x.size()")},
+
+    {name:'self.c_attn(x)',shape:`(${B}, ${T}, ${3*E})`,desc:'Combined QKV projection output before split',find:["q, k, v = self.c_attn(x).split(self.n_embd, dim=2)"],lines:L("q, k, v = self.c_attn(x).split(self.n_embd, dim=2)")},
+    {name:'q',shape:`(${B}, ${T}, ${E})`,desc:'Query vectors  -  "what am I looking for?"',find:["q, k, v = self.c_attn(x).split(self.n_embd, dim=2)"],lines:L("q, k, v = self.c_attn(x).split(self.n_embd, dim=2)")},
+    {name:'k',shape:`(${B}, ${T}, ${E})`,desc:'Key vectors  -  "what do I contain?" (before reshape)',find:["q, k, v = self.c_attn(x).split(self.n_embd, dim=2)"],lines:L("q, k, v = self.c_attn(x).split(self.n_embd, dim=2)")},
+    {name:'v',shape:`(${B}, ${T}, ${E})`,desc:'Value vectors  -  "what information do I carry?" (before reshape)',find:["q, k, v = self.c_attn(x).split(self.n_embd, dim=2)"],lines:L("q, k, v = self.c_attn(x).split(self.n_embd, dim=2)")},
+
+    {name:'k (reshaped)',shape:`(${B}, ${H}, ${T}, ${d})`,desc:'Key tensor reshaped to multi-head format',find:["k = k.view(B, T, self.n_head, C // self.n_head).transpose(1, 2)"],lines:L("k = k.view(B, T, self.n_head, C // self.n_head).transpose(1, 2)")},
+    {name:'q (reshaped)',shape:`(${B}, ${H}, ${T}, ${d})`,desc:'Query tensor reshaped to multi-head format',find:["q = q.view(B, T, self.n_head, C // self.n_head).transpose(1, 2)"],lines:L("q = q.view(B, T, self.n_head, C // self.n_head).transpose(1, 2)")},
+    {name:'v (reshaped)',shape:`(${B}, ${H}, ${T}, ${d})`,desc:'Value tensor reshaped to multi-head format',find:["v = v.view(B, T, self.n_head, C // self.n_head).transpose(1, 2)"],lines:L("v = v.view(B, T, self.n_head, C // self.n_head).transpose(1, 2)")},
+
+    {name:'self.keys[:B,:,:cache_len+T,:]',shape:`(${B}, ${H}, ${Tkv}, ${d})`,desc:'Cached keys: all past + current key vectors concatenated',find:["self.keys[:B, :, self.cache_len:self.cache_len + T, :] = k","k = self.keys[:B, :, :self.cache_len + T, :]"],lines:L("self.keys[:B, :, self.cache_len:self.cache_len + T, :] = k","k = self.keys[:B, :, :self.cache_len + T, :]")},
+    {name:'self.values[:B,:,:cache_len+T,:]',shape:`(${B}, ${H}, ${Tkv}, ${d})`,desc:'Cached values: all past + current value vectors concatenated',find:["self.values[:B, :, self.cache_len:self.cache_len + T, :] = v","v = self.values[:B, :, :self.cache_len + T, :]"],lines:L("self.values[:B, :, self.cache_len:self.cache_len + T, :] = v","v = self.values[:B, :, :self.cache_len + T, :]")},
+    {name:'k (after cache)',shape:`(${B}, ${H}, ${Tkv}, ${d})`,desc:uc?'Keys including all cached positions':'Keys (no cache)',find:["k = self.keys[:B, :, :self.cache_len + T, :]"],lines:L("k = self.keys[:B, :, :self.cache_len + T, :]")},
+    {name:'v (after cache)',shape:`(${B}, ${H}, ${Tkv}, ${d})`,desc:uc?'Values including all cached positions':'Values (no cache)',find:["v = self.values[:B, :, :self.cache_len + T, :]"],lines:L("v = self.values[:B, :, :self.cache_len + T, :]")},
+
+    {name:'att (raw scores)',shape:`(${B}, ${H}, ${T}, ${Tkv})`,desc:'Raw attention scores: Q·Kᵀ/√d  -  each query\'s dot-product with every key',find:["att = (q @ k.transpose(-2, -1)) / math.sqrt(k.size(-1))"],lines:L("att = (q @ k.transpose(-2, -1)) / math.sqrt(k.size(-1))")},
+    {name:'mask',shape:`(1, 1, ${T}, ${Tkv})`,desc:'Causal mask slice  -  1s where attention is allowed, 0s blocked',find:["mask = self.bias[:, :, self.cache_len:self.cache_len + T, :self.cache_len + T]"],lines:L("mask = self.bias[:, :, self.cache_len:self.cache_len + T, :self.cache_len + T]")},
+    {name:'att (masked)',shape:`(${B}, ${H}, ${T}, ${Tkv})`,desc:'Attention scores after masking: future positions set to -inf',find:["att = att.masked_fill(mask == 0, float('-inf'))"],lines:L("att = att.masked_fill(mask == 0, float('-inf'))")},
+    {name:'att (softmax)',shape:`(${B}, ${H}, ${T}, ${Tkv})`,desc:'Attention probabilities after softmax  -  each row sums to 1.0',find:["att = F.softmax(att, dim=-1)"],lines:L("att = F.softmax(att, dim=-1)")},
+    {name:'att (dropped)',shape:`(${B}, ${H}, ${T}, ${Tkv})`,desc:'Attention weights with dropout applied (training only)',find:["att = self.attn_dropout(att)"],lines:L("att = self.attn_dropout(att)")},
+
+    {name:'y (attn output)',shape:`(${B}, ${H}, ${T}, ${d})`,desc:'Weighted sum of value vectors: att @ v  -  the attention output per head',find:["y = att @ v"],lines:L("y = att @ v")},
+    {name:'y (merged)',shape:`(${B}, ${T}, ${E})`,desc:'All heads concatenated and reshaped back: (B,H,T,d) → (B,T,E)',find:["y = y.transpose(1, 2).contiguous().view(B, T, C)"],lines:L("y = y.transpose(1, 2).contiguous().view(B, T, C)")},
+    {name:'y (projected)',shape:`(${B}, ${T}, ${E})`,desc:'Output after residual dropout and c_proj linear layer',find:["y = self.resid_dropout(self.c_proj(y))"],lines:L("y = self.resid_dropout(self.c_proj(y))")},
+
+    {name:'self.ln_1',shape:`LayerNorm(${E})`,desc:'First layer normalization  -  normalizes features before attention',find:["self.ln_1 = nn.LayerNorm(config.n_embd)"],lines:L("self.ln_1 = nn.LayerNorm(config.n_embd)")},
+    {name:'self.attn',shape:'CausalSelfAttention',desc:'The multi-head causal self-attention module',find:["self.attn = CausalSelfAttention(config, device)"],lines:L("self.attn = CausalSelfAttention(config, device)")},
+    {name:'self.ln_2',shape:`LayerNorm(${E})`,desc:'Second layer normalization  -  normalizes features before MLP',find:["self.ln_2 = nn.LayerNorm(config.n_embd)"],lines:L("self.ln_2 = nn.LayerNorm(config.n_embd)")},
+    {name:'self.mlp',shape:`Sequential(Linear(${E},${4*E}), GELU, Linear(${4*E},${E}), Dropout)`,desc:'Feed-forward MLP: expand → activate → compress',find:["self.mlp = nn.Sequential(","nn.Linear(config.n_embd, 4 * config.n_embd),","NewGELU(),","nn.Linear(4 * config.n_embd, config.n_embd),","nn.Dropout(config.resid_pdrop),"],lines:L("self.mlp = nn.Sequential(","nn.Linear(config.n_embd, 4 * config.n_embd),","NewGELU(),","nn.Linear(4 * config.n_embd, config.n_embd),","nn.Dropout(config.resid_pdrop),")},
+
+    {name:'attn_out',shape:`(${B}, ${T}, ${E})`,desc:'Output of attention sub-layer: attn(LN(x))',find:["attn_out = self.attn(self.ln_1(x), use_cache)"],lines:L("attn_out = self.attn(self.ln_1(x), use_cache)")},
+    {name:'x + attn_out',shape:`(${B}, ${T}, ${E})`,desc:'First residual connection: original x + attention output',find:["x = x + attn_out"],lines:L("x = x + attn_out")},
+    {name:'x + mlp(ln_2(x))',shape:`(${B}, ${T}, ${E})`,desc:'Second residual connection: x + MLP output',find:["x = x + self.mlp(self.ln_2(x))"],lines:L("x = x + self.mlp(self.ln_2(x))")},
+
+    {name:'self.wte',shape:`Embedding(${V}, ${E})`,desc:'Word token embedding table  -  each of ${V} tokens gets a ${E}-dim vector',find:["self.wte = nn.Embedding(config.vocab_size, config.n_embd)"],lines:L("self.wte = nn.Embedding(config.vocab_size, config.n_embd)")},
+    {name:'self.wpe',shape:`Embedding(${BS}, ${E})`,desc:'Word position embedding table  -  each position gets a ${E}-dim vector',find:["self.wpe = nn.Embedding(config.block_size, config.n_embd)"],lines:L("self.wpe = nn.Embedding(config.block_size, config.n_embd)")},
+    {name:'self.drop',shape:'Dropout(0.1)',desc:'Embedding dropout layer',find:["self.drop = nn.Dropout(config.embd_pdrop)"],lines:L("self.drop = nn.Dropout(config.embd_pdrop)")},
+    {name:'self.h',shape:`ModuleList[${C.n_layer} × Block]`,desc:'Stack of transformer blocks  -  the main body of the model',find:["self.h = nn.ModuleList([Block(config, device) for _ in range(config.n_layer)])"],lines:L("self.h = nn.ModuleList([Block(config, device) for _ in range(config.n_layer)])")},
+    {name:'self.ln_f',shape:`LayerNorm(${E})`,desc:'Final layer normalization applied after all blocks',find:["self.ln_f = nn.LayerNorm(config.n_embd)"],lines:L("self.ln_f = nn.LayerNorm(config.n_embd)")},
+    {name:'self.lm_head',shape:`Linear(${E}, ${V}, bias=False)`,desc:'Language model head  -  projects hidden state to vocabulary logits',find:["self.lm_head = nn.Linear(config.n_embd, config.vocab_size, bias=False)"],lines:L("self.lm_head = nn.Linear(config.n_embd, config.vocab_size, bias=False)")},
+
+    {name:'idx',shape:`(${B}, ${T})`,desc:'Input token IDs  -  integer indices into the vocabulary',find:["def forward(self, idx, targets=None, use_cache=False):"],lines:L("def forward(self, idx, targets=None, use_cache=False):")},
+    {name:'B, T (forward)',shape:`${B}, ${T}`,desc:'Batch size and sequence length unpacked from input shape',find:["B, T = idx.size()"],lines:L("B, T = idx.size()")},
+    {name:'pos',shape:`(1, ${T})`,desc:'Position indices tensor [current_seq_len : current_seq_len+T]',find:["pos = torch.arange(self.current_seq_len, self.current_seq_len + T, device=idx.device).unsqueeze(0)"],lines:L("pos = torch.arange(self.current_seq_len, self.current_seq_len + T, device=idx.device).unsqueeze(0)")},
+    {name:'self.wte(idx)',shape:`(${B}, ${T}, ${E})`,desc:'Token embeddings looked up from the embedding table',find:["x = self.wte(idx) + self.wpe(pos)"],lines:L("x = self.wte(idx) + self.wpe(pos)")},
+    {name:'self.wpe(pos)',shape:`(1, ${T}, ${E})`,desc:'Position embeddings looked up from the position table',find:["x = self.wte(idx) + self.wpe(pos)"],lines:L("x = self.wte(idx) + self.wpe(pos)")},
+    {name:'x (embed)',shape:`(${B}, ${T}, ${E})`,desc:'Combined token + position embeddings after dropout',find:["x = self.wte(idx) + self.wpe(pos)","x = self.drop(x)"],lines:L("x = self.wte(idx) + self.wpe(pos)","x = self.drop(x)")},
+    {name:'x (after blocks)',shape:`(${B}, ${T}, ${E})`,desc:'Hidden state after passing through all transformer blocks',find:["x = block(x, use_cache)"],lines:L("x = block(x, use_cache)")},
+    {name:'x (final LN)',shape:`(${B}, ${T}, ${E})`,desc:'Hidden state after final layer normalization',find:["x = self.ln_f(x)"],lines:L("x = self.ln_f(x)")},
+    {name:'logits',shape:`(${B}, ${T}, ${V})`,desc:'Raw prediction scores for every token in vocabulary, at every position',find:["logits = self.lm_head(x)"],lines:L("logits = self.lm_head(x)")},
+    {name:'loss',shape:'scalar or None',desc:'Cross-entropy loss between logits and targets (None during inference)',find:["loss = None","if targets is not None:","loss = F.cross_entropy(","logits.view(-1, logits.size(-1)),","targets.view(-1)"],lines:L("loss = None","if targets is not None:","loss = F.cross_entropy(","logits.view(-1, logits.size(-1)),","targets.view(-1)")},
+
+    {name:'idx (generate)',shape:`(${B}, growing)`,desc:'Running sequence of token IDs  -  grows by 1 each generation step',find:["def generate(self, idx, max_new_tokens, use_cache):","idx = torch.cat((idx, idx_next), dim=1)"],lines:L("def generate(self, idx, max_new_tokens, use_cache):","idx = torch.cat((idx, idx_next), dim=1)")},
+    {name:'idx_cond',shape:`(${B}, ≤${BS})`,desc:'Context window: last block_size tokens used for prediction',find:["idx_cond = idx[:, -self.block_size:]"],lines:L("idx_cond = idx[:, -self.block_size:]")},
+    {name:'logits[:, -1, :]',shape:`(${B}, ${V})`,desc:'Logits for the LAST position only  -  predicts the next token',find:["logits = logits[:, -1, :]"],lines:L("logits = logits[:, -1, :]")},
+    {name:'probs',shape:`(${B}, ${V})`,desc:'Probability distribution over vocabulary (softmax of logits)',find:["probs = F.softmax(logits, dim=-1)"],lines:L("probs = F.softmax(logits, dim=-1)")},
+    {name:'idx_next',shape:`(${B}, 1)`,desc:'The predicted next token  -  argmax of probabilities',find:["idx_next = torch.argmax(probs, dim=-1, keepdim=True)"],lines:L("idx_next = torch.argmax(probs, dim=-1, keepdim=True)")},
+  ];
+}
+
+let varMap=[];
+let lineVarMap={};
+
+function rebuildVarMap(){
+  varMap=buildVarMap();
+  lineVarMap={};
+  for(const v of varMap){
+    for(const l of v.lines){
+      if(!lineVarMap[l])lineVarMap[l]=[];
+      lineVarMap[l].push(v);
+    }
+  }
+}
+
+function renderVarInspector(lineNum){
+  const badge=$('var-line-badge');
+  const body=$('var-body');
+  badge.textContent=`Line ${lineNum}`;
+
+  const vars=lineVarMap[lineNum];
+  if(!vars||vars.length===0){
+    body.innerHTML='<div class="var-empty">No tracked variables on this line. Try clicking a line with assignments or operations.</div>';
+    return;
+  }
+
+  let html='<div class="var-grid">';
+  for(const v of vars){
+    html+=`<div class="var-item">
+      <div><div class="var-name">${escHtml(v.name)}</div><div class="var-shape">${escHtml(v.shape)}</div></div>
+      <div class="var-desc">${escHtml(v.desc)}</div>
+    </div>`;
+  }
+  html+='</div>';
+  body.innerHTML=html;
+}
+
+function escHtml(s){return s.replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;');}
+
+(function(){
+  const panels=$('panels');
+  let mode=null,activeGutter=null;
+  function start(m){return e=>{mode=m;activeGutter=e.currentTarget;activeGutter.classList.add('drag');
+    document.body.style.cursor=m==='col'?'col-resize':'row-resize';document.body.style.userSelect='none';e.preventDefault();};}
+  ['gv-top','gv-bot'].forEach(id=>{const g=$(id);if(g)g.addEventListener('mousedown',start('col'));});
+  ['gh-left','gh-right'].forEach(id=>{const g=$(id);if(g)g.addEventListener('mousedown',start('row'));});
+  document.addEventListener('mousemove',e=>{
+    if(!mode)return;
+    const r=panels.getBoundingClientRect();
+    if(mode==='col'){
+      let pct=((e.clientX-r.left)/r.width)*100;
+      pct=Math.max(18,Math.min(74,pct));
+      panels.style.setProperty('--cw',pct+'%');
+    }else{
+      let pct=((e.clientY-r.top)/r.height)*100;
+      pct=Math.max(20,Math.min(82,pct));
+      panels.style.setProperty('--rh',pct+'%');
+    }
+  });
+  document.addEventListener('mouseup',()=>{
+    if(activeGutter)activeGutter.classList.remove('drag');
+    mode=null;activeGutter=null;document.body.style.cursor='';document.body.style.userSelect='';
+  });
+})();
+
+function init(){readCfg();renderCode();renderDiagram();}
+
+function onCfgChange(){
+  readCfg();renderCode();renderDiagram();
+  if(selectedNodeId){
+    const n=allNodes.find(x=>x.id===selectedNodeId);
+    if(n){renderDetail(n);if(n.lines&&n.lines.length)renderVarInspector(n.lines[0]);}
+  }
+}
+
+document.querySelectorAll('#controls input[type="number"]').forEach(i=>i.addEventListener('change',onCfgChange));
+$('cfg-text').addEventListener('input',onCfgChange);
+$('cache-toggle').addEventListener('click',()=>{
+  C.use_cache=!C.use_cache;
+  $('cache-btn').classList.toggle('on',C.use_cache);
+  $('cache-step-group').style.display=C.use_cache?'flex':'none';
+  onCfgChange();
+});
+
+init();
+</script>
+
+<script data-release="catalog">
+window.__VISUALIZER_CATALOG__=[{"file":"MinGPT.html","name":"MinGPT with Attention","navLabel":"MinGPT with Attention"},{"file":"Sinusoidal_PE.html","name":"Sinusoidal Positional Encoding","navLabel":"Sinusoidal PE"},{"file":"MoE.html","name":"Mixture of Experts","navLabel":"Mixture of Experts"},{"file":"kv_cache.html","name":"KV Cache","navLabel":"KV Cache","description":"Reuse previously computed keys and values during autoregressive decoding instead of recomputing the past.","resourceSummary":{"problem":"Autoregressive generation emits one token at a time. Without reuse, producing token t recomputes the keys and values for all t previous tokens in every attention layer, even though those historical representations have not changed. This repeats expensive projection work and makes decoding progressively slower. The challenge is to reuse past attention state without changing the exact output of causal self-attention.","solution":"A KV cache stores the key and value tensors produced at every layer for earlier tokens. At the next decoding step, the model projects only the newest token, appends its key and value to the cache, and uses the new query to attend over the stored history. The cache is updated incrementally, while the prompt can be processed once in a parallel prefill phase.","impact":"Caching converts repeated full-prefix computation into one-token incremental decoding and is essential for practical Transformer serving. The tradeoff is memory: cache size grows linearly with context length, batch size, layer count, key-value head count, and head width. That pressure motivated MQA and GQA, latent compression, low-precision caches, and paged allocation. These later methods change how the state is represented or managed while preserving the same reuse principle.","equations":[{"label":"Incremental cache","expression":"K₁:ₜ = Concat(K₁:ₜ₋₁,kₜ),  V₁:ₜ = Concat(V₁:ₜ₋₁,vₜ)"},{"label":"Cache scaling","expression":"Memory ∝ L · T · Hₖᵥ · dₕ"}]},"papers":[{"t":"Fast Transformer Decoding: One Write-Head is All You Need","a":"Shazeer, 2019","u":"https://arxiv.org/abs/1911.02150","i":"Identifies cached key/value memory bandwidth as a central incremental-decoding bottleneck and introduces Multi-Query Attention to reduce it."}],"videos":[],"primaryParameter":"#cache-toggle","primaryImpact":["kv_cache","qkv"]},{"file":"MQA_GQA.html","name":"MQA and GQA Optimizations","navLabel":"MQA · GQA"},{"file":"Modern_Block.html","name":"Modern Transformer Block","navLabel":"Modern Transformer Block"},{"file":"Linear_Attention.html","name":"Linear Attention","navLabel":"Linear Attention"},{"file":"SWA.html","name":"Sliding Window Attention","navLabel":"Sliding Window"},{"file":"RoPE.html","name":"Rotary Position Embedding","navLabel":"RoPE"},{"file":"DeltaNet.html","name":"DeltaNet","navLabel":"DeltaNet"},{"file":"Flash_Attention.html","name":"FlashAttention","navLabel":"Flash Attention"},{"file":"Speculative_Decoding.html","name":"Speculative Decoding","navLabel":"Speculative Decoding"},{"file":"Quantization.html","name":"Quantization","navLabel":"Quantization"},{"file":"Paged_Attention.html","name":"PagedAttention","navLabel":"PagedAttention"},{"file":"MLA.html","name":"Multi-Head Latent Attention","navLabel":"Latent · MLA"},{"file":"Gated_DeltaNet_KDA.html","name":"Gated DeltaNet and KDA","navLabel":"Gated DeltaNet · KDA"},{"file":"AttnRes.html","name":"Attention Residuals","navLabel":"AttnRes"},{"file":"KimiK3.html","name":"Kimi K3 Hybrid Architecture","navLabel":"Kimi K3"}];
+</script>
+<script src="release.js?v=7ad700892b6c" data-release="first"></script>
+<script src="../../assets/js/navigation.js?v=51d5f4671613" data-release="site-navigation"></script>
+</body>
+</html>

@@ -1,0 +1,7 @@
+services:
+  portfolio:
+    build: .
+    container_name: kushal-portfolio
+    ports:
+      - "47389:8080"
+    restart: unless-stopped
